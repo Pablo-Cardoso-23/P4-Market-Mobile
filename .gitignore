@@ -1,0 +1,26 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Banco de dados SQLite local e arquivos WAL
+*.db
+*.db-wal
+*.db-shm
+
+# Variaveis de ambiente e segredos
+.env
+.env.*
+
+# Build e empacotamento Flet/Android
+build/
+dist/
+*.egg-info/
+
+# Sistema operacional e editor
+.DS_Store
+.vscode/
+EOF

@@ -1,0 +1,335 @@
+"""Modelos de dominio e validacoes para itens de compra e promocoes."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from enum import StrEnum
+
+_PADRAO_INTEIRO: re.Pattern[str] = re.compile(r"^[+-]?\d+$")
+
+
+class ErroValidacaoDominio(ValueError):
+    """Excecao base para violacoes de regras de validacao nos modelos de dominio."""
+
+
+class ErroValidacaoItem(ErroValidacaoDominio):
+    """Excecao lancada quando os atributos de um item ou calculo sao invalidos."""
+
+
+class ErroParametroPromocao(ErroValidacaoItem):
+    """Excecao lancada quando o tipo ou parametro de promocao e invalido."""
+
+
+class TipoPromocao(StrEnum):
+    """Modalidades de promocao suportadas para itens de supermercado."""
+
+    NENHUMA = "NENHUMA"
+    DESCONTO_PERCENTUAL = "DESCONTO_PERCENTUAL"
+    PRECO_PROMOCIONAL = "PRECO_PROMOCIONAL"
+    LEVE_X_PAGUE_Y = "LEVE_X_PAGUE_Y"
+
+
+def validar_inteiro_estrito(valor: object, nome_campo: str) -> int:
+    """Garante que o valor seja um int puro, rejeitando bool, float e outros tipos."""
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise ErroValidacaoItem(
+            f"O campo '{nome_campo}' deve ser um numero inteiro valido."
+        )
+    return valor
+
+
+def converter_tipo_promocao(valor: object) -> TipoPromocao:
+    """Converte e valida um valor para o enum TipoPromocao."""
+    if isinstance(valor, TipoPromocao):
+        return valor
+    if isinstance(valor, str):
+        try:
+            return TipoPromocao(valor.strip())
+        except ValueError as erro:
+            raise ErroParametroPromocao(
+                f"Tipo de promocao desconhecido: '{valor}'."
+            ) from erro
+    raise ErroParametroPromocao(
+        "O tipo de promocao deve ser uma instancia de TipoPromocao."
+    )
+
+
+def extrair_percentual_promocao(parametro_promocao: str | None) -> Decimal:
+    """Extrai e valida o percentual de desconto no intervalo (0, 100]."""
+    if not isinstance(parametro_promocao, str) or not parametro_promocao.strip():
+        raise ErroParametroPromocao(
+            "O parametro de desconto percentual deve ser informado."
+        )
+
+    texto = parametro_promocao.strip()
+    if "," in texto and "." in texto:
+        raise ErroParametroPromocao(
+            f"Formato invalido para percentual de desconto: '{parametro_promocao}'."
+        )
+
+    texto_normalizado = texto.replace(",", ".")
+    try:
+        percentual = Decimal(texto_normalizado)
+    except InvalidOperation as erro:
+        raise ErroParametroPromocao(
+            f"Valor numerico invalido para desconto percentual: '{parametro_promocao}'."
+        ) from erro
+
+    if not percentual.is_finite():
+        raise ErroParametroPromocao(
+            "O percentual de desconto deve ser um numero finito."
+        )
+
+    if percentual <= Decimal("0") or percentual > Decimal("100"):
+        raise ErroParametroPromocao(
+            "O percentual de desconto deve ser maior que 0 e menor ou igual a 100."
+        )
+
+    return percentual
+
+
+def extrair_preco_promocional_centavos(
+    parametro_promocao: str | None,
+    preco_unitario_centavos: int,
+) -> int:
+    """Extrai e valida o preco promocional unitario em centavos."""
+    if not isinstance(parametro_promocao, str) or not parametro_promocao.strip():
+        raise ErroParametroPromocao(
+            "O preco promocional unitario em centavos deve ser informado."
+        )
+
+    texto = parametro_promocao.strip()
+    if not _PADRAO_INTEIRO.match(texto):
+        raise ErroParametroPromocao(
+            "Para PRECO_PROMOCIONAL, o parametro deve ser um inteiro em centavos "
+            f"(ex.: '799'), recebido: '{parametro_promocao}'."
+        )
+
+    preco_promocional = int(texto)
+    if preco_promocional <= 0:
+        raise ErroParametroPromocao(
+            "O preco promocional unitario deve ser maior que zero centavos."
+        )
+
+    if preco_promocional >= preco_unitario_centavos:
+        raise ErroParametroPromocao(
+            "O preco promocional unitario deve ser menor que o preco original."
+        )
+
+    return preco_promocional
+
+
+def extrair_leve_x_pague_y(parametro_promocao: str | None) -> tuple[int, int]:
+    """Extrai e valida os parametros X e Y no formato estruturado 'X:Y'."""
+    if not isinstance(parametro_promocao, str) or not parametro_promocao.strip():
+        raise ErroParametroPromocao(
+            "O parametro da promocao Leve X Pague Y deve ser informado no formato 'X:Y'."
+        )
+
+    partes = parametro_promocao.strip().split(":")
+    if len(partes) != 2:
+        raise ErroParametroPromocao(
+            f"Formato invalido para Leve X Pague Y: '{parametro_promocao}'. "
+            "Use o padrao 'X:Y' (ex.: '3:2')."
+        )
+
+    parte_x, parte_y = partes[0].strip(), partes[1].strip()
+    if not _PADRAO_INTEIRO.match(parte_x) or not _PADRAO_INTEIRO.match(parte_y):
+        raise ErroParametroPromocao(
+            "Os parametros X e Y da promocao Leve X Pague Y devem ser inteiros."
+        )
+
+    leve_x = int(parte_x)
+    pague_y = int(parte_y)
+
+    if leve_x <= 0 or pague_y <= 0:
+        raise ErroParametroPromocao(
+            "Os valores X e Y da promocao Leve X Pague Y devem ser maiores que zero."
+        )
+
+    if pague_y >= leve_x:
+        raise ErroParametroPromocao(
+            "Na promocao Leve X Pague Y, a quantidade paga (Y) deve ser menor que "
+            "a quantidade levada (X)."
+        )
+
+    return leve_x, pague_y
+
+
+def normalizar_parametro_promocao(
+    tipo_promocao: TipoPromocao,
+    parametro_promocao: str | None,
+    preco_unitario_centavos: int,
+) -> str | None:
+    """Valida e normaliza o parametro textual conforme a modalidade de promocao."""
+    if parametro_promocao is not None and not isinstance(parametro_promocao, str):
+        raise ErroParametroPromocao(
+            "O parametro de promocao deve ser texto ou None."
+        )
+
+    if tipo_promocao == TipoPromocao.NENHUMA:
+        if parametro_promocao is not None and parametro_promocao.strip() != "":
+            raise ErroParametroPromocao(
+                "Itens sem promocao (NENHUMA) nao devem possuir parametro de promocao."
+            )
+        return None
+
+    if tipo_promocao == TipoPromocao.DESCONTO_PERCENTUAL:
+        extrair_percentual_promocao(parametro_promocao)
+        if parametro_promocao is None:
+            raise ErroParametroPromocao(
+                "O parametro de desconto percentual deve ser informado."
+            )
+        return parametro_promocao.strip().replace(",", ".")
+
+    if tipo_promocao == TipoPromocao.PRECO_PROMOCIONAL:
+        preco_promo = extrair_preco_promocional_centavos(
+            parametro_promocao, preco_unitario_centavos
+        )
+        return str(preco_promo)
+
+    if tipo_promocao == TipoPromocao.LEVE_X_PAGUE_Y:
+        leve_x, pague_y = extrair_leve_x_pague_y(parametro_promocao)
+        return f"{leve_x}:{pague_y}"
+
+    raise ErroParametroPromocao(f"Tipo de promocao nao suportado: {tipo_promocao}")
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoCalculoItem:
+    """Resultado imutavel do calculo financeiro de um item de compra."""
+
+    subtotal_centavos: int
+    economia_centavos: int
+    total_bruto_centavos: int = -1
+
+    def __post_init__(self) -> None:
+        """Valida consistencia monetaria e calcula o total bruto se omitido."""
+        subtotal = validar_inteiro_estrito(
+            self.subtotal_centavos, "subtotal_centavos"
+        )
+        economia = validar_inteiro_estrito(
+            self.economia_centavos, "economia_centavos"
+        )
+
+        if subtotal < 0:
+            raise ErroValidacaoItem(
+                "O subtotal em centavos nao pode ser negativo."
+            )
+        if economia < 0:
+            raise ErroValidacaoItem(
+                "A economia em centavos nao pode ser negativa."
+            )
+
+        bruto_esperado = subtotal + economia
+        if self.total_bruto_centavos == -1:
+            object.__setattr__(self, "total_bruto_centavos", bruto_esperado)
+        else:
+            bruto = validar_inteiro_estrito(
+                self.total_bruto_centavos, "total_bruto_centavos"
+            )
+            if bruto != bruto_esperado:
+                raise ErroValidacaoItem(
+                    "Inconsistencia contábil: total_bruto_centavos deve ser igual a "
+                    "subtotal_centavos + economia_centavos."
+                )
+
+
+@dataclass(frozen=True, slots=True)
+class ItemCompra:
+    """Representacao imutavel e validada de um item registrado em uma sessao."""
+
+    nome: str
+    preco_unitario_centavos: int
+    quantidade: int
+    tipo_promocao: TipoPromocao = TipoPromocao.NENHUMA
+    parametro_promocao: str | None = None
+    subtotal_centavos: int = 0
+    economia_centavos: int = 0
+    id: int | None = None
+    sessao_id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Executa validacao rigorosa de todos os campos do item."""
+        if not isinstance(self.nome, str) or not self.nome.strip():
+            raise ErroValidacaoItem("O nome do item nao pode ser vazio.")
+        object.__setattr__(self, "nome", self.nome.strip())
+
+        preco = validar_inteiro_estrito(
+            self.preco_unitario_centavos, "preco_unitario_centavos"
+        )
+        if preco < 0:
+            raise ErroValidacaoItem(
+                "O preco unitario em centavos nao pode ser negativo."
+            )
+
+        qtd = validar_inteiro_estrito(self.quantidade, "quantidade")
+        if qtd <= 0:
+            raise ErroValidacaoItem(
+                "A quantidade do item deve ser maior que zero."
+            )
+
+        tipo_normalizado = converter_tipo_promocao(self.tipo_promocao)
+        object.__setattr__(self, "tipo_promocao", tipo_normalizado)
+
+        parametro_normalizado = normalizar_parametro_promocao(
+            tipo_promocao=tipo_normalizado,
+            parametro_promocao=self.parametro_promocao,
+            preco_unitario_centavos=preco,
+        )
+        object.__setattr__(self, "parametro_promocao", parametro_normalizado)
+
+        subtotal = validar_inteiro_estrito(
+            self.subtotal_centavos, "subtotal_centavos"
+        )
+        economia = validar_inteiro_estrito(
+            self.economia_centavos, "economia_centavos"
+        )
+        if subtotal < 0:
+            raise ErroValidacaoItem(
+                "O subtotal em centavos nao pode ser negativo."
+            )
+        if economia < 0:
+            raise ErroValidacaoItem(
+                "A economia em centavos nao pode ser negativa."
+            )
+
+        if (
+            subtotal == 0
+            and economia == 0
+            and tipo_normalizado == TipoPromocao.NENHUMA
+            and preco > 0
+        ):
+            object.__setattr__(self, "subtotal_centavos", preco * qtd)
+
+        if self.id is not None:
+            id_validado = validar_inteiro_estrito(self.id, "id")
+            if id_validado <= 0:
+                raise ErroValidacaoItem("O id do item deve ser maior que zero.")
+
+        if self.sessao_id is not None:
+            sessao_validada = validar_inteiro_estrito(
+                self.sessao_id, "sessao_id"
+            )
+            if sessao_validada <= 0:
+                raise ErroValidacaoItem(
+                    "O sessao_id do item deve ser maior que zero."
+                )
+
+
+__all__ = [
+    "ErroParametroPromocao",
+    "ErroValidacaoDominio",
+    "ErroValidacaoItem",
+    "ItemCompra",
+    "ResultadoCalculoItem",
+    "TipoPromocao",
+    "converter_tipo_promocao",
+    "extrair_leve_x_pague_y",
+    "extrair_percentual_promocao",
+    "extrair_preco_promocional_centavos",
+    "normalizar_parametro_promocao",
+    "validar_inteiro_estrito",
+]
