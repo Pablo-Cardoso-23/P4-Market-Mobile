@@ -266,6 +266,7 @@ class TestSmokeComponentesEViewFlet:
         assert len(repo.listar_sessoes_salvas()) == 1
         assert len(view.itens_ativos) == 0
 
-        placeholder = app_main.criar_placeholder_dashboard()
-        assert isinstance(placeholder, ft.Container)
+        carrinho, dashboard = app_main.criar_views_principais(repo)
+        assert isinstance(carrinho, CarrinhoView)
+        assert isinstance(dashboard, ft.Column)
         assert callable(app_main.main)
