@@ -18,12 +18,14 @@ from services.gamificacao import (
 )
 from ui.components.barra_orcamento import BarraOrcamento
 from ui.components.card_item import CardItemCarrinho
+from ui.components.modal_comparador import criar_bottom_sheet_comparador
 from ui.components.modal_fechamento import (
     criar_dialogo_fechamento,
     criar_dialogo_feedback_gamificacao,
 )
 from ui.components.modal_item import criar_bottom_sheet_item
 from ui.theme import (
+    ALTURA_ALVO_TOQUE_MINIMA,
     ALTURA_BOTAO_PRIMARIO,
     BG_PRINCIPAL,
     BORDA_SUTIL,
@@ -32,6 +34,7 @@ from ui.theme import (
     ESPACAMENTO_SM,
     RAIO_BOTAO,
     RAIO_CARD,
+    RAIO_CHIP,
     ROXO_NEON,
     STATUS_ECONOMIA,
     SUPERFICIE_CARD,
@@ -40,6 +43,7 @@ from ui.theme import (
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
     TAMANHO_TITULO_SECAO,
+    TAMANHO_TITULO_TELA,
     TAMANHO_VALOR_DESTAQUE,
     TEXTO_PRIMARIO,
     TEXTO_SECUNDARIO,
@@ -142,8 +146,41 @@ class CarrinhoView(ft.Column):
             expand=True,
         )
 
+        self._botao_comparador = ft.Container(
+            content=ft.IconButton(
+                icon=ft.Icons.BALANCE_ROUNDED,
+                icon_color=ROXO_NEON,
+                tooltip="Comparar preços",
+                width=ALTURA_ALVO_TOQUE_MINIMA,
+                height=ALTURA_ALVO_TOQUE_MINIMA,
+                on_click=self._abrir_modal_comparador,
+            ),
+            bgcolor=SUPERFICIE_CARD,
+            border=ft.Border.all(1, BORDA_SUTIL),
+            border_radius=ft.BorderRadius.all(RAIO_CHIP),
+            data="botao_comparador",
+        )
+
+        cabecalho_superior = ft.Row(
+            controls=[
+                ft.Text(
+                    "Carrinho Ativo",
+                    size=TAMANHO_TITULO_TELA,
+                    weight=ft.FontWeight.BOLD,
+                    color=TEXTO_PRIMARIO,
+                ),
+                self._botao_comparador,
+            ],
+            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        )
+
         topo = ft.Container(
-            content=self._barra_orcamento,
+            content=ft.Column(
+                controls=[cabecalho_superior, self._barra_orcamento],
+                spacing=ESPACAMENTO_SM,
+                tight=True,
+            ),
             padding=ft.Padding.only(
                 left=ESPACAMENTO_MD,
                 right=ESPACAMENTO_MD,
@@ -334,6 +371,16 @@ class CarrinhoView(ft.Column):
             self._sessao.id, novo_limite_centavos
         )
         self.recarregar_estado()
+
+    def _abrir_modal_comparador(self, _evento: ft.ControlEvent) -> None:
+        """Abre o comparador rapido de embalagens ('Qual Compensa Mais?')."""
+        pagina = self._obter_pagina()
+        if pagina is None:
+            return
+        sheet = criar_bottom_sheet_comparador(
+            on_fechar=lambda: pagina.pop_dialog(),
+        )
+        pagina.show_dialog(sheet)
 
     def _abrir_modal_novo_item(self, _evento: ft.ControlEvent) -> None:
         """Abre BottomSheet para adicionar um novo produto ao carrinho."""

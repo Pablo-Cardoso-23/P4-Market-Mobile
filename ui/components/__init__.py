@@ -7,6 +7,10 @@ from ui.components.grafico_orcamento import (
     calcular_alturas_grafico,
     formatar_data_curta_br,
 )
+from ui.components.modal_comparador import (
+    converter_quantidade_decimal_ui,
+    criar_bottom_sheet_comparador,
+)
 from ui.components.modal_detalhe_compra import (
     criar_dialogo_detalhe_compra,
     formatar_data_hora_br,
@@ -41,7 +45,9 @@ __all__ = [
     "construir_item_do_formulario",
     "converter_entrada_limite_brl",
     "converter_preco_brl_ui",
+    "converter_quantidade_decimal_ui",
     "converter_quantidade_ui",
+    "criar_bottom_sheet_comparador",
     "criar_bottom_sheet_item",
     "criar_dialogo_detalhe_compra",
     "criar_dialogo_fechamento",
