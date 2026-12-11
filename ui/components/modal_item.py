@@ -10,6 +10,7 @@ from models.item import (
     ErroValidacaoItem,
     ItemCompra,
     ResultadoCalculoItem,
+    SugestaoProduto,
     TipoPromocao,
 )
 from services.calculadora import (
@@ -20,6 +21,7 @@ from services.calculadora import (
     formatar_brl,
     reais_para_centavos,
 )
+from services.historico_precos import ErroHistoricoPreco, avaliar_variacao_preco
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
     ALTURA_BOTAO_PRIMARIO,
@@ -214,6 +216,7 @@ def criar_bottom_sheet_item(
     on_cancelar: Callable[[], None],
     item_existente: ItemCompra | None = None,
     sessao_id: int | None = None,
+    buscar_sugestoes: Callable[[str], list[SugestaoProduto]] | None = None,
 ) -> ft.BottomSheet:
     """Cria o BottomSheet responsivo para adicionar ou editar um item do carrinho.
 
@@ -222,6 +225,7 @@ def criar_bottom_sheet_item(
         on_cancelar: Callback invocado ao fechar sem salvar.
         item_existente: Item preenchido em modo edicao, ou None para inclusao.
         sessao_id: ID da sessao ativa para associacao ao item.
+        buscar_sugestoes: Callback opcional para autocomplete de produtos ja comprados.
 
     Returns:
         Instancia de ft.BottomSheet pronta para exibicao via page.show_dialog.
@@ -383,6 +387,34 @@ def criar_bottom_sheet_item(
         visible=False,
     )
 
+    sugestao_ativa: list[SugestaoProduto | None] = [None]
+    coluna_sugestoes = ft.Column(spacing=4, tight=True)
+    painel_sugestoes = ft.Container(
+        content=coluna_sugestoes,
+        visible=False,
+        bgcolor=SUPERFICIE_CARD,
+        border=ft.Border.all(1, BORDA_SUTIL),
+        border_radius=ft.BorderRadius.all(RAIO_CHIP),
+        padding=ft.Padding.all(6),
+        data="painel_sugestoes",
+    )
+
+    texto_variacao = ft.Text(
+        "",
+        size=TAMANHO_LEGENDA,
+        weight=ft.FontWeight.W_600,
+        color=TEXTO_SECUNDARIO,
+    )
+    badge_variacao = ft.Container(
+        content=texto_variacao,
+        visible=False,
+        bgcolor=SUPERFICIE_ELEVADA,
+        border=ft.Border.all(1, BORDA_SUTIL),
+        border_radius=ft.BorderRadius.all(RAIO_CHIP),
+        padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+        data="badge_variacao_preco",
+    )
+
     mapa_campos: dict[str, ft.TextField] = {
         "nome": campo_nome,
         "preco": campo_preco,
@@ -467,8 +499,105 @@ def criar_bottom_sheet_item(
         if _controle_montado(sheet):
             sheet.update()
 
+    def atualizar_variacao_preco(atualizar_controles: bool = True) -> None:
+        sug = sugestao_ativa[0]
+        if sug is None or sug.ultimo_preco_centavos <= 0:
+            badge_variacao.visible = False
+            if atualizar_controles and _controle_montado(badge_variacao):
+                badge_variacao.update()
+            return
+
+        try:
+            preco_atual = converter_preco_brl_ui(campo_preco.value or "")
+            variacao = avaliar_variacao_preco(
+                preco_atual_centavos=preco_atual,
+                ultimo_preco_centavos=sug.ultimo_preco_centavos,
+            )
+        except (ErroFormularioItem, ErroHistoricoPreco):
+            badge_variacao.visible = False
+            if atualizar_controles and _controle_montado(badge_variacao):
+                badge_variacao.update()
+            return
+
+        texto_variacao.value = variacao.mensagem
+        texto_variacao.color = variacao.cor_hex
+        badge_variacao.border = ft.Border.all(1, variacao.cor_hex)
+        badge_variacao.visible = True
+        if atualizar_controles and _controle_montado(badge_variacao):
+            badge_variacao.update()
+
+    def selecionar_sugestao(sug: SugestaoProduto) -> None:
+        sugestao_ativa[0] = sug
+        campo_nome.value = sug.nome
+        campo_nome.error = None
+        painel_sugestoes.visible = False
+
+        if not (campo_preco.value or "").strip():
+            campo_preco.value = _formatar_centavos_para_input(
+                sug.ultimo_preco_centavos
+            )
+            campo_preco.error = None
+
+        atualizar_previa(atualizar_controles=False)
+        atualizar_variacao_preco(atualizar_controles=False)
+        if _controle_montado(sheet):
+            sheet.update()
+
+    def ao_alterar_nome(_evento: ft.ControlEvent) -> None:
+        texto_atual = (campo_nome.value or "").strip()
+        sug = sugestao_ativa[0]
+        if sug is not None and texto_atual.lower() != sug.nome.lower():
+            sugestao_ativa[0] = None
+
+        if buscar_sugestoes is None or len(texto_atual) < 2:
+            coluna_sugestoes.controls = []
+            painel_sugestoes.visible = False
+        else:
+            resultados = buscar_sugestoes(texto_atual)[:4]
+            if not resultados:
+                coluna_sugestoes.controls = []
+                painel_sugestoes.visible = False
+            else:
+                coluna_sugestoes.controls = [
+                    ft.Container(
+                        content=ft.Row(
+                            controls=[
+                                ft.Text(
+                                    item_sug.nome,
+                                    size=TAMANHO_CORPO - 1,
+                                    weight=ft.FontWeight.W_600,
+                                    color=TEXTO_PRIMARIO,
+                                    max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS,
+                                    expand=True,
+                                ),
+                                ft.Text(
+                                    f"Último: {formatar_brl(item_sug.ultimo_preco_centavos)}",
+                                    size=TAMANHO_LEGENDA,
+                                    color=TEXTO_SECUNDARIO,
+                                ),
+                            ],
+                            alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                            spacing=ESPACAMENTO_SM,
+                        ),
+                        data=f"sugestao:{item_sug.nome}",
+                        bgcolor=SUPERFICIE_ELEVADA,
+                        border_radius=ft.BorderRadius.all(10),
+                        padding=ft.Padding.symmetric(horizontal=10, vertical=10),
+                        on_click=lambda _e, s=item_sug: selecionar_sugestao(s),
+                    )
+                    for item_sug in resultados
+                ]
+                painel_sugestoes.visible = True
+
+        atualizar_variacao_preco(atualizar_controles=False)
+        if _controle_montado(sheet):
+            sheet.update()
+
     def ao_alterar_campo(_evento: ft.ControlEvent) -> None:
         atualizar_previa(atualizar_controles=True)
+        atualizar_variacao_preco(atualizar_controles=True)
 
     def ajustar_qtd(delta: int) -> None:
         atual_txt = (campo_qtd.value or "1").strip()
@@ -564,6 +693,7 @@ def criar_bottom_sheet_item(
         tight=True,
     )
 
+    campo_nome.on_change = ao_alterar_nome
     campo_preco.on_change = ao_alterar_campo
     campo_qtd.on_change = ao_alterar_campo
     campo_percentual.on_change = ao_alterar_campo
@@ -663,7 +793,9 @@ def criar_bottom_sheet_item(
                     color=TEXTO_PRIMARIO,
                 ),
                 campo_nome,
+                painel_sugestoes,
                 linha_preco_qtd,
+                badge_variacao,
                 grade_promocao,
                 campo_percentual,
                 campo_preco_promo,

@@ -392,6 +392,7 @@ class CarrinhoView(ft.Column):
             on_cancelar=lambda: pagina.pop_dialog(),
             item_existente=None,
             sessao_id=self._sessao.id,
+            buscar_sugestoes=self._repository.buscar_sugestoes_produtos,
         )
         pagina.show_dialog(sheet)
 
@@ -405,6 +406,7 @@ class CarrinhoView(ft.Column):
             on_cancelar=lambda: pagina.pop_dialog(),
             item_existente=item,
             sessao_id=self._sessao.id,
+            buscar_sugestoes=self._repository.buscar_sugestoes_produtos,
         )
         pagina.show_dialog(sheet)
 

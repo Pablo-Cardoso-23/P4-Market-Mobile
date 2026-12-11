@@ -8,7 +8,7 @@ from pathlib import Path
 
 from core.config import DB_PATH
 from core.database import inicializar_banco, obter_conexao
-from models.item import ItemCompra, TipoPromocao
+from models.item import ItemCompra, SugestaoProduto, TipoPromocao
 from models.sessao import SessaoCompra, StatusSessao
 from services.calculadora import calcular_item
 
@@ -45,6 +45,11 @@ def _validar_id_positivo(valor: object, nome_campo: str) -> int:
             f"O identificador '{nome_campo}' deve ser um inteiro maior que zero."
         )
     return valor
+
+
+def _escapar_termo_like(termo: str) -> str:
+    """Escapa caracteres coringa do operador LIKE (\\, %, _) com seguranca."""
+    return termo.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _mapear_sessao(linha: sqlite3.Row) -> SessaoCompra:
@@ -475,6 +480,146 @@ class CompraRepository:
                 (StatusSessao.SALVA.value,),
             )
             return [_mapear_sessao(linha) for linha in cursor.fetchall()]
+
+    def buscar_sugestoes_produtos(
+        self,
+        termo: str,
+        limite: int = 4,
+    ) -> list[SugestaoProduto]:
+        """Busca sugestoes de produtos ja comprados para autocomplete.
+
+        Ignora sessoes DESCARTADA, faz escape seguro de caracteres LIKE e
+        agrupa por nome normalizado retornando o preco mais recente, o menor
+        preco historico e a frequencia de compra.
+
+        Args:
+            termo: Texto parcial digitado pelo usuario (minimo 2 caracteres).
+            limite: Numero maximo de sugestoes retornadas (padrao 4).
+
+        Returns:
+            Lista de SugestaoProduto priorizando prefixo, recencia e frequencia.
+        """
+        if not isinstance(termo, str) or isinstance(limite, bool) or not isinstance(
+            limite, int
+        ):
+            return []
+
+        termo_limpo = termo.strip()
+        if len(termo_limpo) < 2 or limite <= 0:
+            return []
+
+        termo_lower = termo_limpo.lower()
+        padrao_like = f"%{_escapar_termo_like(termo_lower)}%"
+
+        with obter_conexao(self._caminho_banco) as conexao:
+            cursor = conexao.execute(
+                """
+                SELECT
+                    i.id,
+                    i.nome,
+                    i.preco_unitario_centavos,
+                    COALESCE(s.data_fim, s.data_inicio) AS data_referencia
+                FROM itens_compra AS i
+                INNER JOIN sessoes_compra AS s
+                    ON s.id = i.sessao_id
+                WHERE s.status != ?
+                  AND LOWER(i.nome) LIKE ? ESCAPE '\\'
+                ORDER BY data_referencia DESC, i.id DESC;
+                """,
+                (StatusSessao.DESCARTADA.value, padrao_like),
+            )
+            linhas = cursor.fetchall()
+
+        if not linhas:
+            return []
+
+        # Agrupa preservando o registro mais recente (primeira ocorrencia na ordem DESC)
+        agrupados: dict[str, dict[str, int | str]] = {}
+        for linha in linhas:
+            nome_original = str(linha["nome"]).strip()
+            chave = nome_original.lower()
+            preco = int(linha["preco_unitario_centavos"])
+            data_ref = str(linha["data_referencia"])
+
+            if chave not in agrupados:
+                agrupados[chave] = {
+                    "nome": nome_original,
+                    "ultimo_preco": preco,
+                    "menor_preco": preco,
+                    "ultima_data": data_ref,
+                    "vezes": 1,
+                }
+            else:
+                registro = agrupados[chave]
+                registro["vezes"] = int(registro["vezes"]) + 1
+                if preco < int(registro["menor_preco"]):
+                    registro["menor_preco"] = preco
+
+        sugestoes = [
+            SugestaoProduto(
+                nome=str(dados["nome"]),
+                ultimo_preco_centavos=int(dados["ultimo_preco"]),
+                menor_preco_centavos=int(dados["menor_preco"]),
+                ultima_data_iso=str(dados["ultima_data"]),
+                vezes_comprado=int(dados["vezes"]),
+            )
+            for dados in agrupados.values()
+        ]
+
+        # Prioriza correspondencias por prefixo, depois mais recentes e mais frequentes
+        sugestoes.sort(
+            key=lambda s: (
+                s.nome.lower().startswith(termo_lower),
+                s.ultima_data_iso,
+                s.vezes_comprado,
+            ),
+            reverse=True,
+        )
+        return sugestoes[:limite]
+
+    def obter_ultimo_preco_produto(self, nome: str) -> SugestaoProduto | None:
+        """Busca o historico exato (case-insensitive) de um produto ja comprado.
+
+        Args:
+            nome: Nome exato do produto a consultar.
+
+        Returns:
+            SugestaoProduto com ultimo e menor preco, ou None se nunca comprado.
+        """
+        if not isinstance(nome, str) or not nome.strip():
+            return None
+
+        with obter_conexao(self._caminho_banco) as conexao:
+            cursor = conexao.execute(
+                """
+                SELECT
+                    i.id,
+                    i.nome,
+                    i.preco_unitario_centavos,
+                    COALESCE(s.data_fim, s.data_inicio) AS data_referencia
+                FROM itens_compra AS i
+                INNER JOIN sessoes_compra AS s
+                    ON s.id = i.sessao_id
+                WHERE s.status != ?
+                  AND LOWER(TRIM(i.nome)) = LOWER(TRIM(?))
+                ORDER BY data_referencia DESC, i.id DESC;
+                """,
+                (StatusSessao.DESCARTADA.value, nome.strip()),
+            )
+            linhas = cursor.fetchall()
+
+        if not linhas:
+            return None
+
+        mais_recente = linhas[0]
+        menor_preco = min(int(linha["preco_unitario_centavos"]) for linha in linhas)
+        return SugestaoProduto(
+            nome=str(mais_recente["nome"]).strip(),
+            ultimo_preco_centavos=int(mais_recente["preco_unitario_centavos"]),
+            menor_preco_centavos=menor_preco,
+            ultima_data_iso=str(mais_recente["data_referencia"]),
+            vezes_comprado=len(linhas),
+        )
 
 
 __all__ = [

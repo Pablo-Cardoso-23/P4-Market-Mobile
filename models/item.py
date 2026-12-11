@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
@@ -319,12 +320,59 @@ class ItemCompra:
                 )
 
 
+@dataclass(frozen=True, slots=True)
+class SugestaoProduto:
+    """Resumo historico de um produto comprado para autocomplete e comparacao."""
+
+    nome: str
+    ultimo_preco_centavos: int
+    menor_preco_centavos: int
+    ultima_data_iso: str
+    vezes_comprado: int
+
+    def __post_init__(self) -> None:
+        """Valida integridade dos dados historicos da sugestao."""
+        if not isinstance(self.nome, str) or not self.nome.strip():
+            raise ErroValidacaoItem("O nome da sugestao nao pode ser vazio.")
+        object.__setattr__(self, "nome", self.nome.strip())
+
+        ultimo = validar_inteiro_estrito(
+            self.ultimo_preco_centavos, "ultimo_preco_centavos"
+        )
+        menor = validar_inteiro_estrito(
+            self.menor_preco_centavos, "menor_preco_centavos"
+        )
+        if ultimo < 0 or menor < 0:
+            raise ErroValidacaoItem(
+                "Os precos da sugestao nao podem ser negativos."
+            )
+
+        if not isinstance(self.ultima_data_iso, str) or not self.ultima_data_iso.strip():
+            raise ErroValidacaoItem(
+                "ultima_data_iso deve ser uma string ISO-8601 valida."
+            )
+        try:
+            datetime.fromisoformat(self.ultima_data_iso.strip())
+        except ValueError as erro:
+            raise ErroValidacaoItem(
+                f"Data ISO-8601 invalida na sugestao: '{self.ultima_data_iso}'."
+            ) from erro
+        object.__setattr__(self, "ultima_data_iso", self.ultima_data_iso.strip())
+
+        vezes = validar_inteiro_estrito(self.vezes_comprado, "vezes_comprado")
+        if vezes <= 0:
+            raise ErroValidacaoItem(
+                "vezes_comprado deve ser maior que zero."
+            )
+
+
 __all__ = [
     "ErroParametroPromocao",
     "ErroValidacaoDominio",
     "ErroValidacaoItem",
     "ItemCompra",
     "ResultadoCalculoItem",
+    "SugestaoProduto",
     "TipoPromocao",
     "converter_tipo_promocao",
     "extrair_leve_x_pague_y",
