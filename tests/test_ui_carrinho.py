@@ -270,3 +270,95 @@ class TestSmokeComponentesEViewFlet:
         assert isinstance(carrinho, CarrinhoView)
         assert isinstance(dashboard, ft.Column)
         assert callable(app_main.main)
+
+    def test_seletor_promocao_grade_2x2_criacao_e_edicao(self) -> None:
+        """Valida troca de TipoPromocao na grade 2x2 na criacao e na edicao."""
+
+        def _coletar_controles(raiz: ft.Control) -> list[ft.Control]:
+            acumulados: list[ft.Control] = [raiz]
+            conteudo = getattr(raiz, "content", None)
+            if isinstance(conteudo, ft.Control):
+                acumulados.extend(_coletar_controles(conteudo))
+            filhos = getattr(raiz, "controls", None)
+            if isinstance(filhos, list):
+                for filho in filhos:
+                    if isinstance(filho, ft.Control):
+                        acumulados.extend(_coletar_controles(filho))
+            return acumulados
+
+        sheet_novo = criar_bottom_sheet_item(
+            on_salvar=lambda _i: None,
+            on_cancelar=lambda: None,
+            item_existente=None,
+            sessao_id=1,
+        )
+        controles_novo = _coletar_controles(sheet_novo)
+        assert not any(isinstance(c, ft.Dropdown) for c in controles_novo)
+
+        cards_novo: dict[str, ft.Container] = {
+            str(c.data): c
+            for c in controles_novo
+            if isinstance(c, ft.Container)
+            and c.data in {t.value for t in TipoPromocao}
+        }
+        assert set(cards_novo.keys()) == {t.value for t in TipoPromocao}
+        assert cards_novo[TipoPromocao.NENHUMA.value].bgcolor == "#2A1245"
+        assert cards_novo[TipoPromocao.DESCONTO_PERCENTUAL.value].bgcolor == "#181224"
+
+        campos_texto_novo = {
+            c.label: c for c in controles_novo if isinstance(c, ft.TextField)
+        }
+        assert campos_texto_novo["Percentual de desconto"].visible is False
+        assert campos_texto_novo["Preço promocional unitário"].visible is False
+
+        # Simula clique no card de Desconto (%)
+        clique_desconto = cards_novo[TipoPromocao.DESCONTO_PERCENTUAL.value].on_click
+        assert callable(clique_desconto)
+        clique_desconto(None)  # type: ignore[arg-type]
+
+        assert cards_novo[TipoPromocao.DESCONTO_PERCENTUAL.value].bgcolor == "#2A1245"
+        assert cards_novo[TipoPromocao.NENHUMA.value].bgcolor == "#181224"
+        assert campos_texto_novo["Percentual de desconto"].visible is True
+        assert campos_texto_novo["Preço promocional unitário"].visible is False
+
+        # Simula clique no card de Preco promocional
+        clique_promo = cards_novo[TipoPromocao.PRECO_PROMOCIONAL.value].on_click
+        assert callable(clique_promo)
+        clique_promo(None)  # type: ignore[arg-type]
+
+        assert cards_novo[TipoPromocao.PRECO_PROMOCIONAL.value].bgcolor == "#2A1245"
+        assert campos_texto_novo["Percentual de desconto"].visible is False
+        assert campos_texto_novo["Preço promocional unitário"].visible is True
+
+        # Modo edicao deve iniciar com a promocao do item ja selecionada
+        item_editado = ItemCompra(
+            id=10,
+            sessao_id=1,
+            nome="Iogurte",
+            preco_unitario_centavos=600,
+            quantidade=3,
+            tipo_promocao=TipoPromocao.LEVE_X_PAGUE_Y,
+            parametro_promocao="3:2",
+            subtotal_centavos=1200,
+            economia_centavos=600,
+        )
+        sheet_edicao = criar_bottom_sheet_item(
+            on_salvar=lambda _i: None,
+            on_cancelar=lambda: None,
+            item_existente=item_editado,
+            sessao_id=1,
+        )
+        controles_edicao = _coletar_controles(sheet_edicao)
+        cards_edicao: dict[str, ft.Container] = {
+            str(c.data): c
+            for c in controles_edicao
+            if isinstance(c, ft.Container)
+            and c.data in {t.value for t in TipoPromocao}
+        }
+        assert cards_edicao[TipoPromocao.LEVE_X_PAGUE_Y.value].bgcolor == "#2A1245"
+        assert cards_edicao[TipoPromocao.NENHUMA.value].bgcolor == "#181224"
+        campos_edicao = {
+            c.label: c for c in controles_edicao if isinstance(c, ft.TextField)
+        }
+        assert campos_edicao["Leve"].value == "3"
+        assert campos_edicao["Pague"].value == "2"

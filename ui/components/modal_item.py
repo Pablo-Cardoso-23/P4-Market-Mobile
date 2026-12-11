@@ -261,7 +261,7 @@ def criar_bottom_sheet_item(
         autofocus=not em_edicao,
     )
     campo_preco = ft.TextField(
-        label="Preco unitario",
+        label="Preço unitário",
         hint_text="0,00",
         prefix="R$ ",
         value=(
@@ -286,31 +286,36 @@ def criar_bottom_sheet_item(
         width=76,
     )
 
-    dropdown_promocao = ft.Dropdown(
-        label="Promocao (opcional)",
-        value=tipo_inicial.value,
-        options=[
-            ft.dropdown.Option(
-                key=TipoPromocao.NENHUMA.value,
-                text="Nenhuma promocao",
-            ),
-            ft.dropdown.Option(
-                key=TipoPromocao.DESCONTO_PERCENTUAL.value,
-                text="Desconto percentual (%)",
-            ),
-            ft.dropdown.Option(
-                key=TipoPromocao.PRECO_PROMOCIONAL.value,
-                text="Preco promocional unitario",
-            ),
-            ft.dropdown.Option(
-                key=TipoPromocao.LEVE_X_PAGUE_Y.value,
-                text="Leve X Pague Y",
-            ),
-        ],
-        expanded_insets=ft.Padding.all(0),
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
-        expand=True,
+    opcoes_promocao: list[tuple[TipoPromocao, str, ft.IconData]] = [
+        (
+            TipoPromocao.NENHUMA,
+            "Nenhuma",
+            ft.Icons.REMOVE_CIRCLE_OUTLINE_ROUNDED,
+        ),
+        (
+            TipoPromocao.DESCONTO_PERCENTUAL,
+            "Desconto (%)",
+            ft.Icons.PERCENT_ROUNDED,
+        ),
+        (
+            TipoPromocao.PRECO_PROMOCIONAL,
+            "Preço promo",
+            ft.Icons.LOCAL_OFFER_ROUNDED,
+        ),
+        (
+            TipoPromocao.LEVE_X_PAGUE_Y,
+            "Leve X Pague Y",
+            ft.Icons.LAYERS_ROUNDED,
+        ),
+    ]
+
+    tipo_selecionado: list[TipoPromocao] = [tipo_inicial]
+    cards_promocao: dict[TipoPromocao, tuple[ft.Container, ft.Icon, ft.Text]] = {}
+    sombra_card_ativo = ft.BoxShadow(
+        spread_radius=0,
+        blur_radius=12,
+        color=ft.Colors.with_opacity(0.28, ROXO_NEON),
+        offset=ft.Offset(0, 0),
     )
 
     campo_percentual = ft.TextField(
@@ -325,7 +330,7 @@ def criar_bottom_sheet_item(
         visible=tipo_inicial == TipoPromocao.DESCONTO_PERCENTUAL,
     )
     campo_preco_promo = ft.TextField(
-        label="Preco promocional unitario",
+        label="Preço promocional unitário",
         hint_text="0,00",
         prefix="R$ ",
         value=valor_preco_promo_inicial,
@@ -401,8 +406,21 @@ def criar_bottom_sheet_item(
         texto_erro_geral.visible = False
 
     def obter_tipo_selecionado() -> TipoPromocao:
-        valor_bruto = dropdown_promocao.value or TipoPromocao.NENHUMA.value
-        return TipoPromocao(valor_bruto)
+        return tipo_selecionado[0]
+
+    def aplicar_estilo_cards_promocao() -> None:
+        atual = obter_tipo_selecionado()
+        for tipo_card, (card, icone, rotulo) in cards_promocao.items():
+            ativo = tipo_card == atual
+            card.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
+            card.border = ft.Border.all(
+                1.5 if ativo else 1,
+                ROXO_NEON if ativo else BORDA_SUTIL,
+            )
+            card.shadow = sombra_card_ativo if ativo else None
+            icone.color = ROXO_NEON if ativo else TEXTO_SECUNDARIO
+            rotulo.color = TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO
+            rotulo.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
 
     def atualizar_previa(atualizar_controles: bool = True) -> None:
         tipo_atual = obter_tipo_selecionado()
@@ -438,12 +456,13 @@ def criar_bottom_sheet_item(
             texto_previa_subtotal.update()
             texto_previa_economia.update()
 
-    def ao_trocar_promocao(_evento: ft.ControlEvent) -> None:
+    def ao_trocar_promocao(novo_tipo: TipoPromocao) -> None:
         limpar_erros()
-        tipo_atual = obter_tipo_selecionado()
-        campo_percentual.visible = tipo_atual == TipoPromocao.DESCONTO_PERCENTUAL
-        campo_preco_promo.visible = tipo_atual == TipoPromocao.PRECO_PROMOCIONAL
-        linha_leve_pague.visible = tipo_atual == TipoPromocao.LEVE_X_PAGUE_Y
+        tipo_selecionado[0] = novo_tipo
+        aplicar_estilo_cards_promocao()
+        campo_percentual.visible = novo_tipo == TipoPromocao.DESCONTO_PERCENTUAL
+        campo_preco_promo.visible = novo_tipo == TipoPromocao.PRECO_PROMOCIONAL
+        linha_leve_pague.visible = novo_tipo == TipoPromocao.LEVE_X_PAGUE_Y
         atualizar_previa(atualizar_controles=False)
         if _controle_montado(sheet):
             sheet.update()
@@ -489,7 +508,62 @@ def criar_bottom_sheet_item(
 
         on_salvar(item_validado)
 
-    dropdown_promocao.on_select = ao_trocar_promocao
+    for tipo_op, texto_op, icone_op in opcoes_promocao:
+        icone_ctrl = ft.Icon(icone_op, size=18, color=TEXTO_SECUNDARIO)
+        texto_ctrl = ft.Text(
+            texto_op,
+            size=TAMANHO_CORPO - 1,
+            color=TEXTO_SECUNDARIO,
+            max_lines=1,
+            overflow=ft.TextOverflow.ELLIPSIS,
+            expand=True,
+        )
+        card_ctrl = ft.Container(
+            content=ft.Row(
+                controls=[icone_ctrl, texto_ctrl],
+                spacing=8,
+                alignment=ft.MainAxisAlignment.START,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            data=tipo_op.value,
+            height=52,
+            border_radius=ft.BorderRadius.all(14),
+            padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+            animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
+            expand=True,
+            on_click=lambda _e, t=tipo_op: ao_trocar_promocao(t),
+        )
+        cards_promocao[tipo_op] = (card_ctrl, icone_ctrl, texto_ctrl)
+
+    aplicar_estilo_cards_promocao()
+
+    grade_promocao = ft.Column(
+        controls=[
+            ft.Text(
+                "Promoção (opcional)",
+                size=TAMANHO_LEGENDA,
+                weight=ft.FontWeight.W_600,
+                color=TEXTO_SECUNDARIO,
+            ),
+            ft.Row(
+                controls=[
+                    cards_promocao[TipoPromocao.NENHUMA][0],
+                    cards_promocao[TipoPromocao.DESCONTO_PERCENTUAL][0],
+                ],
+                spacing=10,
+            ),
+            ft.Row(
+                controls=[
+                    cards_promocao[TipoPromocao.PRECO_PROMOCIONAL][0],
+                    cards_promocao[TipoPromocao.LEVE_X_PAGUE_Y][0],
+                ],
+                spacing=10,
+            ),
+        ],
+        spacing=8,
+        tight=True,
+    )
+
     campo_preco.on_change = ao_alterar_campo
     campo_qtd.on_change = ao_alterar_campo
     campo_percentual.on_change = ao_alterar_campo
@@ -526,7 +600,7 @@ def criar_bottom_sheet_item(
                 ft.Column(
                     controls=[
                         ft.Text(
-                            "Previa do item",
+                            "Prévia do item",
                             size=TAMANHO_LEGENDA,
                             color=TEXTO_SECUNDARIO,
                         ),
@@ -550,7 +624,7 @@ def criar_bottom_sheet_item(
         content=ft.Row(
             controls=[
                 ft.Text(
-                    "Salvar alteracoes" if em_edicao else "Adicionar ao carrinho",
+                    "Salvar alterações" if em_edicao else "Adicionar ao carrinho",
                     size=TAMANHO_CORPO + 1,
                     weight=ft.FontWeight.BOLD,
                     color=TEXTO_PRIMARIO,
@@ -590,7 +664,7 @@ def criar_bottom_sheet_item(
                 ),
                 campo_nome,
                 linha_preco_qtd,
-                ft.Row(controls=[dropdown_promocao]),
+                grade_promocao,
                 campo_percentual,
                 campo_preco_promo,
                 linha_leve_pague,
