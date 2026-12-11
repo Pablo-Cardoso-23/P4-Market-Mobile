@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import flet as ft
 
+from models.item import ItemCompra
 from models.sessao import SessaoCompra
 from repositories.compra_repository import CompraRepository
 from services.calculadora import formatar_brl
+from services.exportacao import ErroExportacao, salvar_backup_csv
 from services.gamificacao import (
     NivelAlertaOrcamento,
     avaliar_orcamento_atual,
@@ -176,16 +179,44 @@ class DashboardView(ft.Column):
             ),
         )
 
+        self._botao_exportar_csv = ft.Container(
+            content=ft.IconButton(
+                icon=ft.Icons.DOWNLOAD_ROUNDED,
+                icon_color=ROXO_NEON,
+                tooltip="Exportar backup CSV",
+                width=ALTURA_ALVO_TOQUE_MINIMA,
+                height=ALTURA_ALVO_TOQUE_MINIMA,
+                on_click=self._ao_clicar_exportar_csv,
+            ),
+            bgcolor=SUPERFICIE_CARD,
+            border=ft.Border.all(1, BORDA_SUTIL),
+            border_radius=ft.BorderRadius.all(RAIO_CHIP),
+            data="botao_exportar_csv",
+        )
+
         cabecalho = ft.Container(
             content=ft.Column(
                 controls=[
-                    ft.Text(
-                        "Dashboard Analitico",
-                        size=TAMANHO_TITULO_TELA,
-                        weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRIMARIO,
+                    ft.Row(
+                        controls=[
+                            ft.Column(
+                                controls=[
+                                    ft.Text(
+                                        "Dashboard Analítico",
+                                        size=TAMANHO_TITULO_TELA,
+                                        weight=ft.FontWeight.BOLD,
+                                        color=TEXTO_PRIMARIO,
+                                    ),
+                                    self._texto_subtitulo,
+                                ],
+                                spacing=2,
+                                expand=True,
+                            ),
+                            self._botao_exportar_csv,
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
-                    self._texto_subtitulo,
                     self._linha_filtros,
                 ],
                 spacing=ESPACAMENTO_SM,
@@ -241,6 +272,119 @@ class DashboardView(ft.Column):
 
         if atualizar_tela and self._obter_pagina() is not None:
             self.update()
+
+    def exportar_historico_csv(
+        self,
+        diretorio_destino: Path | None = None,
+    ) -> Path | None:
+        """Exporta todo o historico de compras salvas para um arquivo CSV seguro.
+
+        Args:
+            diretorio_destino: Diretorio opcional para gravacao do backup.
+
+        Returns:
+            Caminho do arquivo gerado, ou None caso nao existam compras salvas.
+        """
+        sessoes_salvas = self._repository.listar_sessoes_salvas()
+        pagina = self._obter_pagina()
+
+        if not sessoes_salvas:
+            if pagina is not None:
+                pagina.show_dialog(
+                    ft.SnackBar(
+                        content=ft.Text(
+                            "Nenhuma compra salva para exportar.",
+                            color=TEXTO_PRIMARIO,
+                        ),
+                        bgcolor=SUPERFICIE_ELEVADA,
+                    )
+                )
+            return None
+
+        itens_por_sessao: dict[int, list[ItemCompra]] = {}
+        for sessao in sessoes_salvas:
+            if sessao.id is not None:
+                itens_por_sessao[sessao.id] = self._repository.listar_itens_sessao(
+                    sessao.id
+                )
+
+        try:
+            caminho_gerado = salvar_backup_csv(
+                sessoes=sessoes_salvas,
+                itens_por_sessao=itens_por_sessao,
+                diretorio_destino=diretorio_destino,
+            )
+        except (ErroExportacao, OSError) as erro:
+            if pagina is not None:
+                pagina.show_dialog(
+                    ft.SnackBar(
+                        content=ft.Text(
+                            f"Falha ao exportar backup CSV: {erro}",
+                            color=TEXTO_PRIMARIO,
+                        ),
+                        bgcolor=SUPERFICIE_ELEVADA,
+                    )
+                )
+            return None
+
+        if pagina is not None:
+            dialogo_confirmacao = ft.AlertDialog(
+                modal=False,
+                bgcolor=SUPERFICIE_CARD,
+                shape=ft.RoundedRectangleBorder(radius=RAIO_CARD),
+                title=ft.Row(
+                    controls=[
+                        ft.Icon(
+                            ft.Icons.CHECK_ROUNDED,
+                            color=STATUS_ECONOMIA,
+                            size=24,
+                        ),
+                        ft.Text(
+                            "Backup CSV exportado",
+                            size=TAMANHO_TITULO_SECAO,
+                            weight=ft.FontWeight.BOLD,
+                            color=TEXTO_PRIMARIO,
+                        ),
+                    ],
+                    spacing=ESPACAMENTO_SM,
+                ),
+                content=ft.Column(
+                    controls=[
+                        ft.Text(
+                            f"Arquivo gerado: {caminho_gerado.name}",
+                            size=TAMANHO_CORPO,
+                            weight=ft.FontWeight.W_600,
+                            color=TEXTO_PRIMARIO,
+                        ),
+                        ft.Text(
+                            f"Local: {caminho_gerado}",
+                            size=TAMANHO_LEGENDA,
+                            color=TEXTO_SECUNDARIO,
+                        ),
+                    ],
+                    spacing=ESPACAMENTO_SM,
+                    tight=True,
+                ),
+                actions=[
+                    ft.FilledButton(
+                        content="Fechar",
+                        height=ALTURA_ALVO_TOQUE_MINIMA,
+                        on_click=lambda _e: pagina.pop_dialog(),
+                        style=ft.ButtonStyle(
+                            bgcolor=ROXO_NEON,
+                            color=TEXTO_PRIMARIO,
+                        ),
+                    )
+                ],
+                actions_alignment=ft.MainAxisAlignment.END,
+            )
+            pagina.show_dialog(dialogo_confirmacao)
+
+        return caminho_gerado
+
+    def _ao_clicar_exportar_csv(self, _evento: ft.ControlEvent) -> None:
+        """Handler de clique no botao de exportacao de backup CSV."""
+        self.exportar_historico_csv()
 
     def _atualizar_chips_filtro(self) -> None:
         """Renderiza chips de filtro de periodo com alvos ergonomicos de 48 px."""

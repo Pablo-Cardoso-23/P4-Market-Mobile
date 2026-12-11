@@ -487,6 +487,7 @@ class CarrinhoView(ft.Column):
             metricas_previas = calcular_metricas_dashboard(sessoes_anteriores)
             media_anterior = metricas_previas.ticket_medio_centavos
 
+        itens_salvos = list(self._itens)
         sessao_salva = self._repository.finalizar_sessao(
             self._sessao.id, salvar_no_historico=True
         )
@@ -509,6 +510,8 @@ class CarrinhoView(ft.Column):
         dialogo_feedback = criar_dialogo_feedback_gamificacao(
             feedback=feedback,
             on_concluir=concluir_e_iniciar_nova,
+            sessao=sessao_salva,
+            itens=itens_salvos,
         )
         pagina.show_dialog(dialogo_feedback)
 

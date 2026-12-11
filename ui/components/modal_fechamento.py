@@ -9,6 +9,7 @@ import flet as ft
 from models.item import ItemCompra
 from models.sessao import SessaoCompra
 from services.calculadora import formatar_brl
+from services.exportacao import gerar_resumo_texto_compra
 from services.gamificacao import FeedbackGamificacao, StatusOrcamento
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
@@ -19,6 +20,7 @@ from ui.theme import (
     RAIO_BOTAO,
     RAIO_CARD,
     RAIO_CHIP,
+    ROXO_NEON,
     STATUS_ECONOMIA,
     STATUS_LIMITE,
     SUPERFICIE_CARD,
@@ -176,15 +178,44 @@ def criar_dialogo_fechamento(
     )
 
 
+def _obter_pagina_controle(controle: ft.Control) -> ft.Page | None:
+    """Retorna a pagina anexada ou None se o controle ainda estiver desanexado."""
+    try:
+        return controle.page
+    except RuntimeError:
+        return None
+
+
+def _copiar_texto_clipboard(pagina: ft.Page | None, texto: str) -> None:
+    """Envia texto para a area de transferencia usando ft.Clipboard do Flet 1.1.4."""
+    if pagina is None or not hasattr(pagina, "run_task"):
+        return
+
+    async def _executar_copia() -> None:
+        clipboard = ft.Clipboard()
+        try:
+            if clipboard.page is None:
+                return
+        except RuntimeError:
+            return
+        await clipboard.set(texto)
+
+    pagina.run_task(_executar_copia)
+
+
 def criar_dialogo_feedback_gamificacao(
     feedback: FeedbackGamificacao,
     on_concluir: Callable[[], None],
+    sessao: SessaoCompra | None = None,
+    itens: list[ItemCompra] | None = None,
 ) -> ft.AlertDialog:
     """Cria modal de conclusao gamificado exibido apos salvar a compra.
 
     Args:
         feedback: Resultado retornado por gerar_feedback_compra.
         on_concluir: Callback executado ao encerrar o modal e iniciar nova sessao.
+        sessao: Sessao salva opcional para habilitar copia do resumo textual.
+        itens: Itens da compra salva para compor o resumo compartilhavel.
 
     Returns:
         Instancia de ft.AlertDialog estilizada com icone, selo e mensagem.
@@ -217,6 +248,50 @@ def criar_dialogo_feedback_gamificacao(
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.symmetric(horizontal=12, vertical=6),
     )
+
+    controles_acoes_extras: list[ft.Control] = []
+    if sessao is not None:
+        itens_resumo = list(itens) if itens is not None else []
+        icone_copiar = ft.Icon(
+            ft.Icons.CONTENT_COPY_ROUNDED,
+            size=18,
+            color=ROXO_NEON,
+        )
+        texto_copiar = ft.Text(
+            "Copiar resumo",
+            size=TAMANHO_CORPO,
+            weight=ft.FontWeight.W_600,
+            color=TEXTO_PRIMARIO,
+        )
+        botao_copiar = ft.Container(
+            content=ft.Row(
+                controls=[icone_copiar, texto_copiar],
+                alignment=ft.MainAxisAlignment.CENTER,
+                spacing=6,
+            ),
+            data="botao_copiar_resumo",
+            bgcolor=SUPERFICIE_ELEVADA,
+            border=ft.Border.all(1, ROXO_NEON),
+            border_radius=ft.BorderRadius.all(RAIO_BOTAO),
+            height=ALTURA_ALVO_TOQUE_MINIMA,
+            alignment=ft.Alignment.CENTER,
+        )
+
+        def ao_copiar_resumo(_evento: ft.ControlEvent) -> None:
+            resumo = gerar_resumo_texto_compra(sessao, itens_resumo)
+            pagina = _obter_pagina_controle(botao_copiar)
+            _copiar_texto_clipboard(pagina, resumo)
+
+            icone_copiar.name = ft.Icons.CHECK_ROUNDED
+            icone_copiar.color = STATUS_ECONOMIA
+            texto_copiar.value = "Resumo copiado"
+            texto_copiar.color = STATUS_ECONOMIA
+            botao_copiar.border = ft.Border.all(1, STATUS_ECONOMIA)
+            if pagina is not None:
+                botao_copiar.update()
+
+        botao_copiar.on_click = ao_copiar_resumo
+        controles_acoes_extras.append(botao_copiar)
 
     botao_nova_compra = ft.Container(
         content=ft.Text(
@@ -253,6 +328,7 @@ def criar_dialogo_feedback_gamificacao(
                     color=TEXTO_SECUNDARIO,
                     text_align=ft.TextAlign.CENTER,
                 ),
+                *controles_acoes_extras,
                 botao_nova_compra,
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
