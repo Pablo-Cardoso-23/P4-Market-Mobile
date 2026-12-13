@@ -40,6 +40,7 @@ from ui.theme import (
     TEXTO_PRIMARIO,
     TEXTO_SECUNDARIO,
     gradiente_primario,
+    obter_borda_campo_texto,
     obter_decoracao_card,
 )
 
@@ -95,8 +96,7 @@ class ListaView(ft.Column):
             label="Adicionar item à lista",
             hint_text="Ex.: Leite integral, Café",
             max_length=TAMANHO_MAXIMO_NOME_LISTA,
-            border_color=BORDA_SUTIL,
-            focused_border_color=ROXO_NEON,
+            border=obter_borda_campo_texto(),
             color=TEXTO_PRIMARIO,
             on_submit=self._ao_submeter_rapido,
             expand=True,
@@ -107,8 +107,7 @@ class ListaView(ft.Column):
             label="Obs. (opcional)",
             hint_text="Ex.: 2 caixas, sem lactose",
             max_length=TAMANHO_MAXIMO_OBSERVACAO_LISTA,
-            border_color=BORDA_SUTIL,
-            focused_border_color=ROXO_NEON,
+            border=obter_borda_campo_texto(),
             color=TEXTO_PRIMARIO,
             on_submit=self._ao_submeter_rapido,
             expand=True,

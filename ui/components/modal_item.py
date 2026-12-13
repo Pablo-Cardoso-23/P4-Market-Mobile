@@ -47,6 +47,7 @@ from ui.theme import (
     TEXTO_PRIMARIO,
     TEXTO_SECUNDARIO,
     gradiente_primario,
+    obter_borda_campo_texto,
 )
 
 
@@ -324,8 +325,7 @@ def criar_bottom_sheet_item(
             if item_existente
             else nome_pre_preenchido
         ),
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         autofocus=(not em_edicao) and (not bool(nome_pre_preenchido)),
     )
@@ -343,8 +343,7 @@ def criar_bottom_sheet_item(
             else ""
         ),
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         autofocus=bool(nome_pre_preenchido),
         expand=True,
@@ -354,8 +353,7 @@ def criar_bottom_sheet_item(
         value=str(item_existente.quantidade if item_existente else 1),
         keyboard_type=ft.KeyboardType.NUMBER,
         text_align=ft.TextAlign.CENTER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         width=76,
     )
@@ -364,8 +362,7 @@ def criar_bottom_sheet_item(
         hint_text="Ex.: 0,650" if peso_em_kg_inicial else "Ex.: 650",
         value=valor_peso_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         width=110,
         data="campo_peso",
@@ -409,8 +406,7 @@ def criar_bottom_sheet_item(
         suffix="%",
         value=valor_percentual_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         visible=tipo_inicial == TipoPromocao.DESCONTO_PERCENTUAL,
     )
@@ -424,8 +420,7 @@ def criar_bottom_sheet_item(
         prefix="R$ ",
         value=valor_preco_promo_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         visible=tipo_inicial == TipoPromocao.PRECO_PROMOCIONAL,
     )
@@ -433,8 +428,7 @@ def criar_bottom_sheet_item(
         label="Leve",
         value=valor_leve_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         expand=True,
     )
@@ -442,8 +436,7 @@ def criar_bottom_sheet_item(
         label="Pague",
         value=valor_pague_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         expand=True,
     )

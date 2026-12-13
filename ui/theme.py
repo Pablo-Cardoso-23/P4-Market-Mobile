@@ -34,6 +34,7 @@ ESPACAMENTO_XL: Final[int] = 32
 RAIO_CARD: Final[int] = 16
 RAIO_BOTAO: Final[int] = 14
 RAIO_CHIP: Final[int] = 12
+RAIO_CAMPO: Final[int] = 12
 
 ALTURA_ALVO_TOQUE_MINIMA: Final[int] = 48
 ALTURA_BOTAO_PRIMARIO: Final[int] = 52
@@ -172,6 +173,41 @@ def criar_card(
     )
 
 
+def obter_borda_campo_texto(
+    cor_padrao: str = BORDA_SUTIL,
+    cor_foco: str = ROXO_NEON,
+    cor_erro: str = STATUS_LIMITE,
+    raio: int = RAIO_CAMPO,
+) -> dict[ft.ControlState, ft.InputBorder]:
+    """Retorna mapa de bordas por estado para ft.TextField no Flet 1.1.4.
+
+    Args:
+        cor_padrao: Cor hexadecimal da borda no estado padrao.
+        cor_foco: Cor hexadecimal da borda quando o campo esta focado.
+        cor_erro: Cor hexadecimal da borda quando ha erro de validacao.
+        raio: Raio de arredondamento dos cantos da borda em pixels.
+
+    Returns:
+        Dicionario mapeando ControlState (DEFAULT, FOCUSED, ERROR) para
+        OutlineInputBorder compativel com ft.TextField(border=...).
+    """
+    raio_borda = ft.BorderRadius.all(raio)
+    return {
+        ft.ControlState.DEFAULT: ft.OutlineInputBorder(
+            border_radius=raio_borda,
+            side=ft.BorderSide(width=1, color=cor_padrao),
+        ),
+        ft.ControlState.FOCUSED: ft.OutlineInputBorder(
+            border_radius=raio_borda,
+            side=ft.BorderSide(width=1.5, color=cor_foco),
+        ),
+        ft.ControlState.ERROR: ft.OutlineInputBorder(
+            border_radius=raio_borda,
+            side=ft.BorderSide(width=1.5, color=cor_erro),
+        ),
+    }
+
+
 def mapear_icone_gamificacao(icone_chave: str) -> ft.IconData:
     """Mapeia chaves semanticas de services/gamificacao.py para icones Flet.
 
@@ -202,6 +238,7 @@ __all__ = [
     "ESTILO_TITULO_TELA",
     "ESTILO_VALOR_DESTAQUE",
     "RAIO_BOTAO",
+    "RAIO_CAMPO",
     "RAIO_CARD",
     "RAIO_CHIP",
     "ROXO_NEON",
@@ -223,6 +260,7 @@ __all__ = [
     "criar_card",
     "gradiente_primario",
     "mapear_icone_gamificacao",
+    "obter_borda_campo_texto",
     "obter_decoracao_card",
     "obter_tema_flet",
 ]

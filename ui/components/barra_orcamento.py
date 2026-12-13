@@ -30,6 +30,7 @@ from ui.theme import (
     TAMANHO_SUBTITULO,
     TEXTO_PRIMARIO,
     TEXTO_SECUNDARIO,
+    obter_borda_campo_texto,
     obter_decoracao_card,
 )
 
@@ -246,8 +247,7 @@ class BarraOrcamento(ft.Container):
             prefix="R$ ",
             value=_formatar_limite_para_campo(self._limite_centavos),
             keyboard_type=ft.KeyboardType.NUMBER,
-            border_color=BORDA_SUTIL,
-            focused_border_color=ROXO_NEON,
+            border=obter_borda_campo_texto(),
             color=TEXTO_PRIMARIO,
             autofocus=True,
         )

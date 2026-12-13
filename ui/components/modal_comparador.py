@@ -39,6 +39,7 @@ from ui.theme import (
     TEXTO_PRIMARIO,
     TEXTO_SECUNDARIO,
     gradiente_primario,
+    obter_borda_campo_texto,
 )
 
 _FAMILIAS_UNIDADES: Final[dict[str, tuple[str, list[UnidadeMedida]]]] = {
@@ -136,8 +137,7 @@ def criar_bottom_sheet_comparador(
         hint_text="0,00",
         prefix="R$ ",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         expand=True,
     )
@@ -145,8 +145,7 @@ def criar_bottom_sheet_comparador(
         label="Quantidade",
         hint_text="Ex.: 800",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         expand=True,
     )
@@ -156,8 +155,7 @@ def criar_bottom_sheet_comparador(
         hint_text="0,00",
         prefix="R$ ",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         expand=True,
     )
@@ -165,8 +163,7 @@ def criar_bottom_sheet_comparador(
         label="Quantidade",
         hint_text="Ex.: 1,2",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         expand=True,
     )

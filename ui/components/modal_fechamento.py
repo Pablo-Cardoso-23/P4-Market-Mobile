@@ -39,6 +39,7 @@ from ui.theme import (
     TEXTO_SECUNDARIO,
     gradiente_primario,
     mapear_icone_gamificacao,
+    obter_borda_campo_texto,
 )
 
 
@@ -88,8 +89,7 @@ def criar_dialogo_fechamento(
         hint_text="Ex.: Atacadão, Assaí",
         value=sessao.estabelecimento or "",
         max_length=TAMANHO_MAXIMO_ESTABELECIMENTO,
-        border_color=BORDA_SUTIL,
-        focused_border_color=ROXO_NEON,
+        border=obter_borda_campo_texto(),
         color=TEXTO_PRIMARIO,
         data="campo_estabelecimento",
     )
