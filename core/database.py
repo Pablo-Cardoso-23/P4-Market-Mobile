@@ -54,6 +54,21 @@ CREATE INDEX IF NOT EXISTS idx_sessoes_compra_status
 ON sessoes_compra (status);
 """
 
+_SQL_CRIAR_TABELA_LISTA_COMPRAS: Final[str] = """
+CREATE TABLE IF NOT EXISTS itens_lista_compras (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    observacao TEXT,
+    comprado INTEGER NOT NULL DEFAULT 0,
+    criado_em TEXT NOT NULL
+);
+"""
+
+_SQL_CRIAR_INDICE_LISTA_COMPRADO: Final[str] = """
+CREATE INDEX IF NOT EXISTS idx_itens_lista_compras_comprado_id
+ON itens_lista_compras (comprado, id);
+"""
+
 
 class GerenciadorConexaoSQLite:
     """Context manager transacional para conexoes SQLite resilientes em modo offline.
@@ -198,8 +213,10 @@ def inicializar_banco(caminho_banco: Path | str | None = None) -> None:
         _migrar_schema_sessoes(conexao)
         conexao.execute(_SQL_CRIAR_TABELA_ITENS)
         _migrar_schema_itens(conexao)
+        conexao.execute(_SQL_CRIAR_TABELA_LISTA_COMPRAS)
         conexao.execute(_SQL_CRIAR_INDICE_ITENS_SESSAO)
         conexao.execute(_SQL_CRIAR_INDICE_SESSOES_STATUS)
+        conexao.execute(_SQL_CRIAR_INDICE_LISTA_COMPRADO)
 
 
 __all__ = [

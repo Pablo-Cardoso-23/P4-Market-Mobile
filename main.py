@@ -15,10 +15,12 @@ from core.config import (
 )
 from core.database import inicializar_banco
 from repositories.compra_repository import CompraRepository
+from repositories.lista_repository import ListaRepository
 from ui.components.splash_screen import SplashScreenP4Market
 from ui.theme import obter_tema_flet
 from ui.views.carrinho_view import CarrinhoView
 from ui.views.dashboard_view import DashboardView
+from ui.views.lista_view import ListaView
 
 LARGURA_MOBILE_INICIAL: Final[int] = 412
 ALTURA_MOBILE_INICIAL: Final[int] = 860
@@ -29,8 +31,7 @@ def criar_views_principais(
 ) -> tuple[CarrinhoView, DashboardView]:
     """Instancia CarrinhoView e DashboardView conectados de forma reativa.
 
-    Ao salvar uma compra no carrinho, o callback on_compra_salva aciona
-    automaticamente dashboard_view.recarregar().
+    Mantem compatibilidade retroativa com testes que consomem a dupla principal.
 
     Args:
         repository: Instancia compartilhada de CompraRepository.
@@ -46,10 +47,24 @@ def criar_views_principais(
     return view_carrinho, view_dashboard
 
 
+def criar_conjunto_views(
+    compra_repository: CompraRepository,
+    lista_repository: ListaRepository,
+) -> tuple[CarrinhoView, ListaView, DashboardView]:
+    """Instancia CarrinhoView, ListaView e DashboardView sincronizados entre si."""
+    view_carrinho, view_dashboard = criar_views_principais(compra_repository)
+    view_lista = ListaView(
+        lista_repository=lista_repository,
+        compra_repository=compra_repository,
+        on_item_adicionado_ao_carrinho=view_carrinho.recarregar_estado,
+    )
+    return view_carrinho, view_lista, view_dashboard
+
+
 def criar_barra_navegacao(
     on_change: Callable[[ft.ControlEvent], None],
 ) -> ft.NavigationBar:
-    """Constroi a barra de navegacao inferior entre Carrinho e Dashboard."""
+    """Constroi a barra de navegacao inferior com Carrinho (0), Lista (1) e Dashboard (2)."""
     return ft.NavigationBar(
         selected_index=0,
         bgcolor=SUPERFICIE_CARD,
@@ -59,6 +74,11 @@ def criar_barra_navegacao(
                 icon=ft.Icons.SHOPPING_CART_OUTLINED,
                 selected_icon=ft.Icons.SHOPPING_CART,
                 label="Carrinho",
+            ),
+            ft.NavigationBarDestination(
+                icon=ft.Icons.FACT_CHECK_OUTLINED,
+                selected_icon=ft.Icons.CHECKLIST_ROUNDED,
+                label="Lista",
             ),
             ft.NavigationBarDestination(
                 icon=ft.Icons.INSIGHTS_OUTLINED,
@@ -84,8 +104,12 @@ def main(page: ft.Page) -> None:
         page.window.height = ALTURA_MOBILE_INICIAL
 
     inicializar_banco()
-    repository = CompraRepository()
-    view_carrinho, view_dashboard = criar_views_principais(repository)
+    compra_repository = CompraRepository()
+    lista_repository = ListaRepository(compra_repository.caminho_banco)
+    view_carrinho, view_lista, view_dashboard = criar_conjunto_views(
+        compra_repository=compra_repository,
+        lista_repository=lista_repository,
+    )
 
     area_conteudo = ft.Container(
         expand=True,
@@ -97,6 +121,9 @@ def main(page: ft.Page) -> None:
         if indice == 0:
             view_carrinho.recarregar_estado(atualizar_tela=False)
             area_conteudo.content = view_carrinho
+        elif indice == 1:
+            view_lista.recarregar(atualizar_tela=False)
+            area_conteudo.content = view_lista
         else:
             view_dashboard.recarregar(atualizar_tela=False)
             area_conteudo.content = view_dashboard

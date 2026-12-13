@@ -133,6 +133,11 @@ class CompraRepository:
         )
         inicializar_banco(self._caminho_banco)
 
+    @property
+    def caminho_banco(self) -> Path | str:
+        """Retorna o caminho do banco SQLite configurado neste repositorio."""
+        return self._caminho_banco
+
     def _buscar_sessao_interna(
         self,
         conexao: sqlite3.Connection,

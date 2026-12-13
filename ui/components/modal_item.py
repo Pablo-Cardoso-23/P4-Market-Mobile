@@ -253,6 +253,7 @@ def criar_bottom_sheet_item(
     item_existente: ItemCompra | None = None,
     sessao_id: int | None = None,
     buscar_sugestoes: Callable[[str], list[SugestaoProduto]] | None = None,
+    nome_inicial: str | None = None,
 ) -> ft.BottomSheet:
     """Cria o BottomSheet responsivo para adicionar ou editar um item do carrinho.
 
@@ -262,6 +263,7 @@ def criar_bottom_sheet_item(
         item_existente: Item preenchido em modo edicao, ou None para inclusao.
         sessao_id: ID da sessao ativa para associacao ao item.
         buscar_sugestoes: Callback opcional para autocomplete de produtos ja comprados.
+        nome_inicial: Nome pre-preenchido opcional (ex.: vindo da Lista de Compras).
 
     Returns:
         Instancia de ft.BottomSheet pronta para exibicao via page.show_dialog.
@@ -308,14 +310,24 @@ def criar_bottom_sheet_item(
             if len(partes) == 2:
                 valor_leve_inicial, valor_pague_inicial = partes[0], partes[1]
 
+    nome_pre_preenchido = (
+        nome_inicial.strip()
+        if (item_existente is None and isinstance(nome_inicial, str))
+        else ""
+    )
+
     campo_nome = ft.TextField(
         label="Nome do produto",
         hint_text="Ex.: Arroz 5kg",
-        value=item_existente.nome if item_existente else "",
+        value=(
+            item_existente.nome
+            if item_existente
+            else nome_pre_preenchido
+        ),
         border_color=BORDA_SUTIL,
         focused_border_color=ROXO_NEON,
         color=TEXTO_PRIMARIO,
-        autofocus=not em_edicao,
+        autofocus=(not em_edicao) and (not bool(nome_pre_preenchido)),
     )
     campo_preco = ft.TextField(
         label=(
@@ -334,6 +346,7 @@ def criar_bottom_sheet_item(
         border_color=BORDA_SUTIL,
         focused_border_color=ROXO_NEON,
         color=TEXTO_PRIMARIO,
+        autofocus=bool(nome_pre_preenchido),
         expand=True,
     )
     campo_qtd = ft.TextField(
@@ -1021,7 +1034,28 @@ def criar_bottom_sheet_item(
         ),
     )
 
+    if (
+        nome_pre_preenchido
+        and buscar_sugestoes is not None
+        and len(nome_pre_preenchido) >= 2
+    ):
+        correspondencia = next(
+            (
+                s
+                for s in buscar_sugestoes(nome_pre_preenchido)
+                if s.nome.lower() == nome_pre_preenchido.lower()
+            ),
+            None,
+        )
+        if correspondencia is not None:
+            sugestao_ativa[0] = correspondencia
+            if not (campo_preco.value or "").strip():
+                campo_preco.value = _formatar_centavos_para_input(
+                    correspondencia.ultimo_preco_centavos
+                )
+
     atualizar_previa(atualizar_controles=False)
+    atualizar_variacao_preco(atualizar_controles=False)
 
     conteudo_sheet = ft.Container(
         content=ft.Column(
