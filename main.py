@@ -24,6 +24,7 @@ from ui.views.lista_view import ListaView
 
 LARGURA_MOBILE_INICIAL: Final[int] = 412
 ALTURA_MOBILE_INICIAL: Final[int] = 860
+ASSETS_DIR: Final[str] = "assets"
 
 
 def criar_views_principais(
@@ -145,4 +146,4 @@ def main(page: ft.Page) -> None:
 
 
 if __name__ == "__main__":
-    ft.run(main)
+    ft.run(main, assets_dir=ASSETS_DIR)

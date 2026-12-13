@@ -1,0 +1,39 @@
+[project]
+name = "p4-market"
+version = "1.0.0"
+description = "Aplicativo mobile offline-first para controle de compras de supermercado."
+requires-python = ">=3.11"
+dependencies = [
+    "flet==1.1.4",
+]
+
+[tool.flet]
+org = "com.p4market"
+product = "P4 Market"
+company = "P4 Market"
+copyright = "Copyright (C) 2026 P4 Market"
+
+[tool.flet.app]
+path = "."
+module = "main"
+exclude = [
+    "tests",
+    ".venv",
+    ".pytest_cache",
+    ".flet",
+    "data",
+    "exports",
+    "*.db",
+    "*.db-wal",
+    "*.db-shm",
+]
+
+[tool.flet.splash]
+android = true
+color = "#0D0A14"
+dark_color = "#0D0A14"
+icon_background = "#0D0A14"
+icon_dark_background = "#0D0A14"
+
+[tool.flet.android]
+adaptive_icon_background = "#0D0A14"

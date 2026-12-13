@@ -23,4 +23,4 @@ dist/
 # Sistema operacional e editor
 .DS_Store
 .vscode/
-EOF
+.flet/

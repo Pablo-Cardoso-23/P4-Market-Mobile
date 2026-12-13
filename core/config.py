@@ -28,8 +28,18 @@ def obter_diretorio_dados() -> Path:
     return (DIRETORIO_RAIZ / "data").resolve()
 
 
+def obter_caminho_banco() -> Path:
+    """Resolve o caminho completo seguro do banco SQLite p4_market.db."""
+    return obter_diretorio_dados() / NOME_ARQUIVO_BANCO
+
+
+def obter_diretorio_exports() -> Path:
+    """Resolve o subdiretorio gravavel para backups CSV exportados."""
+    return obter_diretorio_dados() / "exports"
+
+
 DIRETORIO_DADOS: Final[Path] = obter_diretorio_dados()
-DB_PATH: Final[Path] = DIRETORIO_DADOS / NOME_ARQUIVO_BANCO
+DB_PATH: Final[Path] = obter_caminho_banco()
 CAMINHO_BANCO: Final[Path] = DB_PATH
 
 # Paleta de cores (Dark Mode futurista)
@@ -63,5 +73,7 @@ __all__ = [
     "STATUS_ECONOMIA",
     "STATUS_LIMITE",
     "SUPERFICIE_CARD",
+    "obter_caminho_banco",
     "obter_diretorio_dados",
+    "obter_diretorio_exports",
 ]
