@@ -9,7 +9,12 @@ from pathlib import Path
 from core.config import DB_PATH
 from core.database import inicializar_banco, obter_conexao
 from models.item import ItemCompra, SugestaoProduto, TipoPromocao
-from models.sessao import SessaoCompra, StatusSessao
+from models.sessao import (
+    ErroValidacaoSessao,
+    SessaoCompra,
+    StatusSessao,
+    normalizar_estabelecimento,
+)
 from services.calculadora import calcular_item
 
 
@@ -66,6 +71,11 @@ def _mapear_sessao(linha: sqlite3.Row) -> SessaoCompra:
         total_gasto_centavos=int(linha["total_gasto_centavos"]),
         total_economizado_centavos=int(linha["total_economizado_centavos"]),
         status=StatusSessao(str(linha["status"])),
+        estabelecimento=(
+            str(linha["estabelecimento"])
+            if linha["estabelecimento"] is not None
+            else None
+        ),
     )
 
 
@@ -122,7 +132,8 @@ class CompraRepository:
                 limite_centavos,
                 total_gasto_centavos,
                 total_economizado_centavos,
-                status
+                status,
+                estabelecimento
             FROM sessoes_compra
             WHERE id = ?;
             """,
@@ -189,7 +200,8 @@ class CompraRepository:
                     limite_centavos,
                     total_gasto_centavos,
                     total_economizado_centavos,
-                    status
+                    status,
+                    estabelecimento
                 FROM sessoes_compra
                 WHERE status = ?
                 ORDER BY id DESC
@@ -258,6 +270,29 @@ class CompraRepository:
                 WHERE id = ?;
                 """,
                 (limite_centavos, id_validado),
+            )
+
+    def atualizar_estabelecimento_sessao(
+        self,
+        sessao_id: int,
+        estabelecimento: str | None,
+    ) -> None:
+        """Define ou remove o estabelecimento de uma sessao ativa."""
+        id_validado = _validar_id_positivo(sessao_id, "sessao_id")
+        try:
+            estabelecimento_norm = normalizar_estabelecimento(estabelecimento)
+        except ErroValidacaoSessao as erro:
+            raise ValidacaoRepositorioError(str(erro)) from erro
+
+        with obter_conexao(self._caminho_banco) as conexao:
+            self._exigir_sessao_em_andamento(conexao, id_validado)
+            conexao.execute(
+                """
+                UPDATE sessoes_compra
+                SET estabelecimento = ?
+                WHERE id = ?;
+                """,
+                (estabelecimento_norm, id_validado),
             )
 
     def adicionar_item(self, sessao_id: int, item: ItemCompra) -> int:
@@ -432,6 +467,7 @@ class CompraRepository:
         self,
         sessao_id: int,
         salvar_no_historico: bool,
+        estabelecimento: str | None = None,
     ) -> SessaoCompra:
         """Encerra uma sessao ativa definindo status SALVA ou DESCARTADA e data_fim."""
         id_sessao = _validar_id_positivo(sessao_id, "sessao_id")
@@ -439,6 +475,11 @@ class CompraRepository:
             raise ValidacaoRepositorioError(
                 "O parametro 'salvar_no_historico' deve ser um booleano."
             )
+
+        try:
+            estabelecimento_norm = normalizar_estabelecimento(estabelecimento)
+        except ErroValidacaoSessao as erro:
+            raise ValidacaoRepositorioError(str(erro)) from erro
 
         novo_status = (
             StatusSessao.SALVA
@@ -450,14 +491,29 @@ class CompraRepository:
         with obter_conexao(self._caminho_banco) as conexao:
             self._exigir_sessao_em_andamento(conexao, id_sessao)
             self._recalcular_totais_sessao(conexao, id_sessao)
-            conexao.execute(
-                """
-                UPDATE sessoes_compra
-                SET status = ?, data_fim = ?
-                WHERE id = ?;
-                """,
-                (novo_status.value, data_fim, id_sessao),
-            )
+            if estabelecimento_norm is not None:
+                conexao.execute(
+                    """
+                    UPDATE sessoes_compra
+                    SET status = ?, data_fim = ?, estabelecimento = ?
+                    WHERE id = ?;
+                    """,
+                    (
+                        novo_status.value,
+                        data_fim,
+                        estabelecimento_norm,
+                        id_sessao,
+                    ),
+                )
+            else:
+                conexao.execute(
+                    """
+                    UPDATE sessoes_compra
+                    SET status = ?, data_fim = ?
+                    WHERE id = ?;
+                    """,
+                    (novo_status.value, data_fim, id_sessao),
+                )
             return self._buscar_sessao_interna(conexao, id_sessao)
 
     def listar_sessoes_salvas(self) -> list[SessaoCompra]:
@@ -472,7 +528,8 @@ class CompraRepository:
                     limite_centavos,
                     total_gasto_centavos,
                     total_economizado_centavos,
-                    status
+                    status,
+                    estabelecimento
                 FROM sessoes_compra
                 WHERE status = ?
                 ORDER BY data_fim DESC, id DESC;
@@ -480,6 +537,53 @@ class CompraRepository:
                 (StatusSessao.SALVA.value,),
             )
             return [_mapear_sessao(linha) for linha in cursor.fetchall()]
+
+    def listar_estabelecimentos_frequentes(
+        self,
+        limite: int = 5,
+    ) -> list[str]:
+        """Retorna os estabelecimentos mais frequentes de sessoes nao descartadas."""
+        if isinstance(limite, bool) or not isinstance(limite, int) or limite <= 0:
+            return []
+
+        with obter_conexao(self._caminho_banco) as conexao:
+            cursor = conexao.execute(
+                """
+                SELECT
+                    estabelecimento,
+                    COALESCE(data_fim, data_inicio) AS data_referencia,
+                    id
+                FROM sessoes_compra
+                WHERE status != ?
+                  AND estabelecimento IS NOT NULL
+                  AND TRIM(estabelecimento) != ''
+                ORDER BY data_referencia DESC, id DESC;
+                """,
+                (StatusSessao.DESCARTADA.value,),
+            )
+            linhas = cursor.fetchall()
+
+        if not linhas:
+            return []
+
+        contagem: dict[str, tuple[str, int, str, int]] = {}
+        for linha in linhas:
+            nome = str(linha["estabelecimento"]).strip()
+            chave = nome.lower()
+            data_ref = str(linha["data_referencia"])
+            sessao_id = int(linha["id"])
+            if chave not in contagem:
+                contagem[chave] = (nome, 1, data_ref, sessao_id)
+            else:
+                nome_rec, freq, data_rec, id_rec = contagem[chave]
+                contagem[chave] = (nome_rec, freq + 1, data_rec, id_rec)
+
+        ordenados = sorted(
+            contagem.values(),
+            key=lambda item: (item[1], item[2], item[3]),
+            reverse=True,
+        )
+        return [item[0] for item in ordenados[:limite]]
 
     def buscar_sugestoes_produtos(
         self,

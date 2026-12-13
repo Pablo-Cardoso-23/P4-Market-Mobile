@@ -458,16 +458,24 @@ class CarrinhoView(ft.Column):
         pagina = self._obter_pagina()
         if pagina is None or not self._itens:
             return
+        estabelecimentos_frequentes = (
+            self._repository.listar_estabelecimentos_frequentes()
+        )
         dialogo = criar_dialogo_fechamento(
             sessao=self._sessao,
             itens=self._itens,
             status_orcamento=self._status_orcamento,
             on_confirmar=self._processar_fechamento,
             on_cancelar=lambda: pagina.pop_dialog(),
+            estabelecimentos_sugeridos=estabelecimentos_frequentes,
         )
         pagina.show_dialog(dialogo)
 
-    def _processar_fechamento(self, salvar_no_historico: bool) -> None:
+    def _processar_fechamento(
+        self,
+        salvar_no_historico: bool,
+        estabelecimento: str | None = None,
+    ) -> None:
         """Finaliza a sessao no SQLite e exibe feedback gamificado se salva."""
         if self._sessao.id is None:
             return
@@ -491,7 +499,9 @@ class CarrinhoView(ft.Column):
 
         itens_salvos = list(self._itens)
         sessao_salva = self._repository.finalizar_sessao(
-            self._sessao.id, salvar_no_historico=True
+            self._sessao.id,
+            salvar_no_historico=True,
+            estabelecimento=estabelecimento,
         )
         feedback = gerar_feedback_compra(
             sessao=sessao_salva,

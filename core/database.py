@@ -22,7 +22,8 @@ CREATE TABLE IF NOT EXISTS sessoes_compra (
     limite_centavos INTEGER,
     total_gasto_centavos INTEGER NOT NULL DEFAULT 0,
     total_economizado_centavos INTEGER NOT NULL DEFAULT 0,
-    status TEXT NOT NULL
+    status TEXT NOT NULL,
+    estabelecimento TEXT
 );
 """
 
@@ -156,14 +157,27 @@ def obter_conexao(caminho_banco: Path | str | None = None) -> GerenciadorConexao
     return GerenciadorConexaoSQLite(caminho_banco=caminho_banco)
 
 
+def _migrar_schema_sessoes(conexao: sqlite3.Connection) -> None:
+    """Aplica migracoes idempotentes na tabela sessoes_compra em bancos legados."""
+    colunas = {
+        str(linha["name"])
+        for linha in conexao.execute("PRAGMA table_info(sessoes_compra);").fetchall()
+    }
+    if "estabelecimento" not in colunas:
+        conexao.execute(
+            "ALTER TABLE sessoes_compra ADD COLUMN estabelecimento TEXT;"
+        )
+
+
 def inicializar_banco(caminho_banco: Path | str | None = None) -> None:
-    """Cria as tabelas e indices necessarios caso ainda nao existam.
+    """Cria as tabelas, indices e aplica migracoes idempotentes necessarias.
 
     Args:
         caminho_banco: Caminho opcional para o arquivo do banco SQLite.
     """
     with obter_conexao(caminho_banco) as conexao:
         conexao.execute(_SQL_CRIAR_TABELA_SESSOES)
+        _migrar_schema_sessoes(conexao)
         conexao.execute(_SQL_CRIAR_TABELA_ITENS)
         conexao.execute(_SQL_CRIAR_INDICE_ITENS_SESSAO)
         conexao.execute(_SQL_CRIAR_INDICE_SESSOES_STATUS)

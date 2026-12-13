@@ -18,6 +18,7 @@ _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
     "sessao_id",
     "data_compra",
     "status",
+    "estabelecimento",
     "limite_brl",
     "total_gasto_brl",
     "total_economizado_brl",
@@ -119,9 +120,10 @@ def gerar_resumo_texto_compra(
     linhas: list[str] = [
         "*P4 Market - Resumo da Compra*",
         f"Data: {data_formatada}",
-        "",
-        "*Itens:*",
     ]
+    if sessao.estabelecimento:
+        linhas.append(f"Estabelecimento: {sessao.estabelecimento}")
+    linhas.extend(["", "*Itens:*"])
 
     if not itens:
         linhas.append("Nenhum item registrado.")
@@ -201,6 +203,11 @@ def gerar_csv_historico(
         data_ref = sessao.data_fim or sessao.data_inicio
         data_compra = _formatar_data_hora_br(data_ref)
         status_str = sanitizar_celula_csv(sessao.status.value)
+        estabelecimento_str = (
+            sanitizar_celula_csv(sessao.estabelecimento)
+            if sessao.estabelecimento is not None
+            else ""
+        )
         limite_brl = (
             formatar_brl(sessao.limite_centavos)
             if sessao.limite_centavos is not None
@@ -219,6 +226,7 @@ def gerar_csv_historico(
                     sessao_id_str,
                     data_compra,
                     status_str,
+                    estabelecimento_str,
                     limite_brl,
                     total_gasto_brl,
                     total_economizado_brl,
@@ -248,6 +256,7 @@ def gerar_csv_historico(
                     sessao_id_str,
                     data_compra,
                     status_str,
+                    estabelecimento_str,
                     limite_brl,
                     total_gasto_brl,
                     total_economizado_brl,

@@ -635,30 +635,71 @@ class DashboardView(ft.Column):
         subtitulo_economia = (
             f"Economia: {formatar_brl(sessao.total_economizado_centavos)}"
             if sessao.total_economizado_centavos > 0
-            else "Sem economia em promocoes"
+            else "Sem economia em promoções"
+        )
+
+        controles_esquerda: list[ft.Control] = []
+        if sessao.estabelecimento:
+            controles_esquerda.append(
+                ft.Row(
+                    controls=[
+                        ft.Icon(
+                            ft.Icons.STOREFRONT_ROUNDED,
+                            size=15,
+                            color=ROXO_NEON,
+                        ),
+                        ft.Text(
+                            sessao.estabelecimento,
+                            size=TAMANHO_CORPO,
+                            weight=ft.FontWeight.BOLD,
+                            color=TEXTO_PRIMARIO,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                            expand=True,
+                        ),
+                    ],
+                    spacing=5,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                )
+            )
+
+        controles_esquerda.extend(
+            [
+                ft.Text(
+                    data_fmt,
+                    size=(
+                        TAMANHO_LEGENDA
+                        if sessao.estabelecimento
+                        else TAMANHO_CORPO
+                    ),
+                    weight=(
+                        ft.FontWeight.NORMAL
+                        if sessao.estabelecimento
+                        else ft.FontWeight.W_600
+                    ),
+                    color=(
+                        TEXTO_SECUNDARIO
+                        if sessao.estabelecimento
+                        else TEXTO_PRIMARIO
+                    ),
+                ),
+                ft.Text(
+                    subtitulo_economia,
+                    size=TAMANHO_LEGENDA,
+                    color=(
+                        STATUS_ECONOMIA
+                        if sessao.total_economizado_centavos > 0
+                        else TEXTO_SECUNDARIO
+                    ),
+                ),
+            ]
         )
 
         return ft.Container(
             content=ft.Row(
                 controls=[
                     ft.Column(
-                        controls=[
-                            ft.Text(
-                                data_fmt,
-                                size=TAMANHO_CORPO,
-                                weight=ft.FontWeight.W_600,
-                                color=TEXTO_PRIMARIO,
-                            ),
-                            ft.Text(
-                                subtitulo_economia,
-                                size=TAMANHO_LEGENDA,
-                                color=(
-                                    STATUS_ECONOMIA
-                                    if sessao.total_economizado_centavos > 0
-                                    else TEXTO_SECUNDARIO
-                                ),
-                            ),
-                        ],
+                        controls=controles_esquerda,
                         spacing=2,
                         expand=True,
                     ),

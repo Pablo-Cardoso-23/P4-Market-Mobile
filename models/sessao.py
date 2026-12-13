@@ -7,9 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from enum import StrEnum
+from typing import Final
 
 from core.config import LIMIAR_ALERTA_ORCAMENTO, LIMIAR_LIMITE_ORCAMENTO
 from models.item import ErroValidacaoDominio, ItemCompra
+
+TAMANHO_MAXIMO_ESTABELECIMENTO: Final[int] = 80
 
 
 class ErroValidacaoSessao(ErroValidacaoDominio):
@@ -65,6 +68,28 @@ def _converter_status_sessao(valor: object) -> StatusSessao:
     )
 
 
+def normalizar_estabelecimento(valor: object) -> str | None:
+    """Valida e normaliza o nome opcional do estabelecimento da compra.
+
+    Strings vazias ou compostas apenas por espacos sao normalizadas para None.
+    """
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ErroValidacaoSessao(
+            "O nome do estabelecimento deve ser texto ou None."
+        )
+    limpo = " ".join(valor.strip().split())
+    if not limpo:
+        return None
+    if len(limpo) > TAMANHO_MAXIMO_ESTABELECIMENTO:
+        raise ErroValidacaoSessao(
+            "O nome do estabelecimento deve ter no maximo "
+            f"{TAMANHO_MAXIMO_ESTABELECIMENTO} caracteres."
+        )
+    return limpo
+
+
 @dataclass(frozen=True, slots=True)
 class SessaoCompra:
     """Representacao imutavel e validada de uma sessao de compras no supermercado."""
@@ -76,6 +101,7 @@ class SessaoCompra:
     limite_centavos: int | None = None
     data_fim: str | None = None
     id: int | None = None
+    estabelecimento: str | None = None
 
     def __post_init__(self) -> None:
         """Executa validacoes de integridade nos campos da sessao."""
@@ -120,6 +146,9 @@ class SessaoCompra:
                 raise ErroValidacaoSessao(
                     "O id da sessao deve ser maior que zero."
                 )
+
+        estabelecimento_norm = normalizar_estabelecimento(self.estabelecimento)
+        object.__setattr__(self, "estabelecimento", estabelecimento_norm)
 
     @property
     def total_bruto_centavos(self) -> int:
@@ -302,4 +331,6 @@ __all__ = [
     "ResumoAnalitico",
     "SessaoCompra",
     "StatusSessao",
+    "TAMANHO_MAXIMO_ESTABELECIMENTO",
+    "normalizar_estabelecimento",
 ]

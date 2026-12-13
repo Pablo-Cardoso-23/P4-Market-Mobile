@@ -175,25 +175,33 @@ def criar_dialogo_detalhe_compra(
         else "Sem limite definido"
     )
 
+    linhas_resumo: list[ft.Control] = [_linha_detalhe("Data", data_formatada)]
+    if sessao.estabelecimento:
+        linhas_resumo.append(
+            _linha_detalhe("Estabelecimento", sessao.estabelecimento)
+        )
+    linhas_resumo.extend(
+        [
+            _linha_detalhe("Limite definido", limite_texto),
+            _linha_detalhe(
+                "Total gasto",
+                formatar_brl(sessao.total_gasto_centavos),
+            ),
+            _linha_detalhe(
+                "Economia em promoções",
+                formatar_brl(sessao.total_economizado_centavos),
+                cor_valor=(
+                    STATUS_ECONOMIA
+                    if sessao.total_economizado_centavos > 0
+                    else TEXTO_SECUNDARIO
+                ),
+            ),
+        ]
+    )
+
     bloco_resumo = ft.Container(
         content=ft.Column(
-            controls=[
-                _linha_detalhe("Data", data_formatada),
-                _linha_detalhe("Limite definido", limite_texto),
-                _linha_detalhe(
-                    "Total gasto",
-                    formatar_brl(sessao.total_gasto_centavos),
-                ),
-                _linha_detalhe(
-                    "Economia em promoções",
-                    formatar_brl(sessao.total_economizado_centavos),
-                    cor_valor=(
-                        STATUS_ECONOMIA
-                        if sessao.total_economizado_centavos > 0
-                        else TEXTO_SECUNDARIO
-                    ),
-                ),
-            ],
+            controls=linhas_resumo,
             spacing=6,
             tight=True,
         ),

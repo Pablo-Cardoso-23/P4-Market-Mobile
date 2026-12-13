@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import inspect
 
 import flet as ft
 
 from models.item import ItemCompra
-from models.sessao import SessaoCompra
+from models.sessao import (
+    ErroValidacaoSessao,
+    SessaoCompra,
+    TAMANHO_MAXIMO_ESTABELECIMENTO,
+    normalizar_estabelecimento,
+)
 from services.calculadora import formatar_brl
 from services.exportacao import gerar_resumo_texto_compra
 from services.gamificacao import FeedbackGamificacao, StatusOrcamento
@@ -56,8 +62,9 @@ def criar_dialogo_fechamento(
     sessao: SessaoCompra,
     itens: list[ItemCompra],
     status_orcamento: StatusOrcamento,
-    on_confirmar: Callable[[bool], None],
+    on_confirmar: Callable[..., None],
     on_cancelar: Callable[[], None],
+    estabelecimentos_sugeridos: list[str] | None = None,
 ) -> ft.AlertDialog:
     """Cria dialogo de confirmacao para salvar ou descartar a compra atual.
 
@@ -65,14 +72,78 @@ def criar_dialogo_fechamento(
         sessao: Sessao ativa em andamento.
         itens: Lista de itens registrados na sessao.
         status_orcamento: Avaliacao de orcamento calculada pelo servico.
-        on_confirmar: Callback recebendo True (salvar) ou False (descartar).
+        on_confirmar: Callback recebendo (salvar) ou (salvar, estabelecimento).
         on_cancelar: Callback para fechar o dialogo sem finalizar.
+        estabelecimentos_sugeridos: Lista opcional de locais frequentes para
+            selecao rapida em 1 toque.
 
     Returns:
         Instancia de ft.AlertDialog pronta para page.show_dialog.
     """
     qtd_itens = len(itens)
     qtd_unidades = sum(item.quantidade for item in itens)
+
+    campo_estabelecimento = ft.TextField(
+        label="Estabelecimento (opcional)",
+        hint_text="Ex.: Atacadão, Assaí",
+        value=sessao.estabelecimento or "",
+        max_length=TAMANHO_MAXIMO_ESTABELECIMENTO,
+        border_color=BORDA_SUTIL,
+        focused_border_color=ROXO_NEON,
+        color=TEXTO_PRIMARIO,
+        data="campo_estabelecimento",
+    )
+
+    def _invocar_confirmacao(salvar: bool) -> None:
+        try:
+            estabelecimento_norm = (
+                normalizar_estabelecimento(campo_estabelecimento.value)
+                if salvar
+                else None
+            )
+        except ErroValidacaoSessao as erro:
+            campo_estabelecimento.error = str(erro)
+            if _obter_pagina_controle(campo_estabelecimento) is not None:
+                campo_estabelecimento.update()
+            return
+
+        parametros = list(inspect.signature(on_confirmar).parameters.values())
+        aceita_estabelecimento = len(parametros) >= 2 or any(
+            p.kind == inspect.Parameter.VAR_POSITIONAL for p in parametros
+        )
+        if aceita_estabelecimento:
+            on_confirmar(salvar, estabelecimento_norm)
+        else:
+            on_confirmar(salvar)
+
+    def _selecionar_chip(nome_local: str) -> None:
+        campo_estabelecimento.value = nome_local
+        campo_estabelecimento.error = None
+        if _obter_pagina_controle(campo_estabelecimento) is not None:
+            campo_estabelecimento.update()
+
+    controles_estabelecimento: list[ft.Control] = [campo_estabelecimento]
+    if estabelecimentos_sugeridos:
+        chips = [
+            ft.Container(
+                content=ft.Text(
+                    nome_local,
+                    size=TAMANHO_LEGENDA,
+                    weight=ft.FontWeight.W_600,
+                    color=TEXTO_PRIMARIO,
+                ),
+                data=f"chip_estabelecimento:{nome_local}",
+                bgcolor=SUPERFICIE_ELEVADA,
+                border=ft.Border.all(1, BORDA_SUTIL),
+                border_radius=ft.BorderRadius.all(RAIO_CHIP),
+                padding=ft.Padding.symmetric(horizontal=10, vertical=6),
+                on_click=lambda _e, n=nome_local: _selecionar_chip(n),
+            )
+            for nome_local in estabelecimentos_sugeridos
+        ]
+        controles_estabelecimento.append(
+            ft.Row(controls=chips, wrap=True, spacing=6, run_spacing=6)
+        )
 
     card_resumo = ft.Container(
         content=ft.Column(
@@ -83,7 +154,7 @@ def criar_dialogo_fechamento(
                     formatar_brl(sessao.total_gasto_centavos),
                 ),
                 _linha_resumo(
-                    "Economia em promocoes",
+                    "Economia em promoções",
                     formatar_brl(sessao.total_economizado_centavos),
                     cor_valor=(
                         STATUS_ECONOMIA
@@ -110,17 +181,18 @@ def criar_dialogo_fechamento(
 
     botao_salvar = ft.Container(
         content=ft.Text(
-            "Salvar no historico analitico",
+            "Salvar no histórico analítico",
             size=TAMANHO_CORPO,
             weight=ft.FontWeight.BOLD,
             color=TEXTO_PRIMARIO,
             text_align=ft.TextAlign.CENTER,
         ),
+        data="botao_salvar_fechamento",
         gradient=gradiente_primario(),
         border_radius=ft.BorderRadius.all(RAIO_BOTAO),
         height=ALTURA_BOTAO_PRIMARIO,
         alignment=ft.Alignment.CENTER,
-        on_click=lambda _e: on_confirmar(True),
+        on_click=lambda _e: _invocar_confirmacao(True),
     )
 
     botao_descartar = ft.Row(
@@ -133,7 +205,7 @@ def criar_dialogo_fechamento(
                 ),
                 height=ALTURA_ALVO_TOQUE_MINIMA,
                 expand=True,
-                on_click=lambda _e: on_confirmar(False),
+                on_click=lambda _e: _invocar_confirmacao(False),
                 style=ft.ButtonStyle(
                     side=ft.BorderSide(1, STATUS_LIMITE),
                     shape=ft.RoundedRectangleBorder(radius=RAIO_BOTAO),
@@ -150,6 +222,7 @@ def criar_dialogo_fechamento(
 
     return ft.AlertDialog(
         modal=True,
+        scrollable=True,
         bgcolor=SUPERFICIE_CARD,
         shape=ft.RoundedRectangleBorder(radius=RAIO_CARD),
         title=ft.Text(
@@ -161,8 +234,9 @@ def criar_dialogo_fechamento(
         content=ft.Column(
             controls=[
                 card_resumo,
+                *controles_estabelecimento,
                 ft.Text(
-                    "Deseja salvar esta compra no seu historico analitico ou "
+                    "Deseja salvar esta compra no seu histórico analítico ou "
                     "descartar os registros atuais?",
                     size=TAMANHO_CORPO,
                     color=TEXTO_SECUNDARIO,
