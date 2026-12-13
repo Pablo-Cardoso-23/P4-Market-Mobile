@@ -6,8 +6,8 @@ from collections.abc import Callable
 
 import flet as ft
 
-from models.item import ItemCompra, TipoPromocao
-from services.calculadora import formatar_brl
+from models.item import ItemCompra, TipoPromocao, TipoUnidadeItem
+from services.calculadora import formatar_brl, formatar_peso
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
     BORDA_SUTIL,
@@ -38,8 +38,11 @@ def formatar_rotulo_promocao(item: ItemCompra) -> str | None:
 
     if item.tipo_promocao == TipoPromocao.PRECO_PROMOCIONAL:
         if item.parametro_promocao and item.parametro_promocao.isdigit():
-            return f"Promo {formatar_brl(int(item.parametro_promocao))}"
-        return "Preco promocional"
+            sufixo = (
+                "/kg" if item.unidade == TipoUnidadeItem.QUILOGRAMA else ""
+            )
+            return f"Promo {formatar_brl(int(item.parametro_promocao))}{sufixo}"
+        return "Preço promocional"
 
     if item.tipo_promocao == TipoPromocao.LEVE_X_PAGUE_Y:
         partes = (item.parametro_promocao or "").split(":")
@@ -116,6 +119,21 @@ class CardItemCarrinho(ft.Container):
                 )
             )
 
+        por_peso = (
+            item.unidade == TipoUnidadeItem.QUILOGRAMA
+            and item.peso_gramas is not None
+        )
+        texto_preco_base = (
+            f"Preço: {formatar_brl(item.preco_unitario_centavos)}/kg"
+            if por_peso
+            else f"Unitário: {formatar_brl(item.preco_unitario_centavos)}"
+        )
+        texto_volume = (
+            formatar_peso(item.peso_gramas)
+            if por_peso and item.peso_gramas is not None
+            else f"{item.quantidade} un."
+        )
+
         linha_superior = ft.Row(
             controls=[
                 ft.Column(
@@ -129,7 +147,7 @@ class CardItemCarrinho(ft.Container):
                             overflow=ft.TextOverflow.ELLIPSIS,
                         ),
                         ft.Text(
-                            f"Unitario: {formatar_brl(item.preco_unitario_centavos)}",
+                            texto_preco_base,
                             size=TAMANHO_LEGENDA,
                             color=TEXTO_SECUNDARIO,
                         ),
@@ -146,7 +164,7 @@ class CardItemCarrinho(ft.Container):
                             color=TEXTO_PRIMARIO,
                         ),
                         ft.Text(
-                            f"{item.quantidade} un.",
+                            texto_volume,
                             size=TAMANHO_LEGENDA,
                             color=TEXTO_SECUNDARIO,
                         ),
@@ -160,46 +178,80 @@ class CardItemCarrinho(ft.Container):
             spacing=ESPACAMENTO_SM,
         )
 
-        botao_menos = ft.IconButton(
-            icon=ft.Icons.REMOVE,
-            icon_color=TEXTO_PRIMARIO if item.quantidade > 1 else TEXTO_SECUNDARIO,
-            disabled=item.quantidade <= 1,
-            tooltip="Diminuir quantidade",
-            width=ALTURA_ALVO_TOQUE_MINIMA,
-            height=ALTURA_ALVO_TOQUE_MINIMA,
-            on_click=lambda _e: on_alterar_quantidade(item, item.quantidade - 1),
-        )
-        botao_mais = ft.IconButton(
-            icon=ft.Icons.ADD,
-            icon_color=ROXO_NEON,
-            tooltip="Aumentar quantidade",
-            width=ALTURA_ALVO_TOQUE_MINIMA,
-            height=ALTURA_ALVO_TOQUE_MINIMA,
-            on_click=lambda _e: on_alterar_quantidade(item, item.quantidade + 1),
-        )
+        controle_volume_inferior: ft.Control
+        if por_peso and item.peso_gramas is not None:
+            controle_volume_inferior = ft.Container(
+                content=ft.Row(
+                    controls=[
+                        ft.Icon(
+                            ft.Icons.SCALE_ROUNDED,
+                            size=15,
+                            color=ROXO_NEON,
+                        ),
+                        ft.Text(
+                            formatar_peso(item.peso_gramas),
+                            size=TAMANHO_CORPO - 1,
+                            weight=ft.FontWeight.W_600,
+                            color=TEXTO_PRIMARIO,
+                        ),
+                    ],
+                    spacing=6,
+                    tight=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                data="badge_peso_item",
+                bgcolor=SUPERFICIE_ELEVADA,
+                border=ft.Border.all(1, BORDA_SUTIL),
+                border_radius=ft.BorderRadius.all(RAIO_CHIP),
+                padding=ft.Padding.symmetric(horizontal=12, vertical=8),
+            )
+        else:
+            botao_menos = ft.IconButton(
+                icon=ft.Icons.REMOVE,
+                icon_color=(
+                    TEXTO_PRIMARIO if item.quantidade > 1 else TEXTO_SECUNDARIO
+                ),
+                disabled=item.quantidade <= 1,
+                tooltip="Diminuir quantidade",
+                width=ALTURA_ALVO_TOQUE_MINIMA,
+                height=ALTURA_ALVO_TOQUE_MINIMA,
+                on_click=lambda _e: on_alterar_quantidade(
+                    item, item.quantidade - 1
+                ),
+            )
+            botao_mais = ft.IconButton(
+                icon=ft.Icons.ADD,
+                icon_color=ROXO_NEON,
+                tooltip="Aumentar quantidade",
+                width=ALTURA_ALVO_TOQUE_MINIMA,
+                height=ALTURA_ALVO_TOQUE_MINIMA,
+                on_click=lambda _e: on_alterar_quantidade(
+                    item, item.quantidade + 1
+                ),
+            )
 
-        seletor_qtd = ft.Container(
-            content=ft.Row(
-                controls=[
-                    botao_menos,
-                    ft.Text(
-                        str(item.quantidade),
-                        size=TAMANHO_CORPO,
-                        weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRIMARIO,
-                        text_align=ft.TextAlign.CENTER,
-                        width=28,
-                    ),
-                    botao_mais,
-                ],
-                spacing=0,
-                tight=True,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            ),
-            bgcolor=SUPERFICIE_ELEVADA,
-            border=ft.Border.all(1, BORDA_SUTIL),
-            border_radius=ft.BorderRadius.all(RAIO_CHIP),
-        )
+            controle_volume_inferior = ft.Container(
+                content=ft.Row(
+                    controls=[
+                        botao_menos,
+                        ft.Text(
+                            str(item.quantidade),
+                            size=TAMANHO_CORPO,
+                            weight=ft.FontWeight.BOLD,
+                            color=TEXTO_PRIMARIO,
+                            text_align=ft.TextAlign.CENTER,
+                            width=28,
+                        ),
+                        botao_mais,
+                    ],
+                    spacing=0,
+                    tight=True,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                bgcolor=SUPERFICIE_ELEVADA,
+                border=ft.Border.all(1, BORDA_SUTIL),
+                border_radius=ft.BorderRadius.all(RAIO_CHIP),
+            )
 
         acoes_item = ft.Row(
             controls=[
@@ -225,7 +277,7 @@ class CardItemCarrinho(ft.Container):
         )
 
         linha_controles = ft.Row(
-            controls=[seletor_qtd, acoes_item],
+            controls=[controle_volume_inferior, acoes_item],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         )

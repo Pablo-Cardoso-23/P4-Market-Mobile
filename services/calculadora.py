@@ -9,14 +9,18 @@ from typing import Final
 from models.item import (
     ErroParametroPromocao,
     ErroValidacaoDominio,
+    ErroValidacaoItem,
     ResultadoCalculoItem,
     TipoPromocao,
+    TipoUnidadeItem,
     converter_tipo_promocao,
+    converter_tipo_unidade,
     extrair_leve_x_pague_y,
     extrair_percentual_promocao,
     extrair_preco_promocional_centavos,
 )
 
+_MIL: Final[Decimal] = Decimal("1000")
 _CEM: Final[Decimal] = Decimal("100")
 _ZERO: Final[Decimal] = Decimal("0")
 _UNIDADE_INTEIRA: Final[Decimal] = Decimal("1")
@@ -40,6 +44,10 @@ class PrecoInvalidoError(ErroCalculoFinanceiro):
 
 class QuantidadeInvalidaError(ErroCalculoFinanceiro):
     """Excecao lancada quando a quantidade do item e menor ou igual a zero ou invalida."""
+
+
+class PesoInvalidoError(ErroCalculoFinanceiro):
+    """Excecao lancada quando o peso em gramas ou unidade do item e invalido."""
 
 
 class PromocaoInvalidaError(ErroCalculoFinanceiro, ErroParametroPromocao):
@@ -189,26 +197,103 @@ def formatar_brl(valor: int | Decimal) -> str:
     return f"R$ {reais_com_milhar},{centavos_restantes:02d}"
 
 
-def calcular_item(
-    preco_unitario_centavos: int,
-    quantidade: int,
-    tipo_promocao: TipoPromocao = TipoPromocao.NENHUMA,
-    parametro_promocao: str | None = None,
-) -> ResultadoCalculoItem:
-    """Calcula subtotal e economia de um item aplicando regras promocionais.
+def formatar_peso(peso_gramas: int) -> str:
+    """Formata um peso inteiro em gramas para exibicao legivel em PT-BR.
 
-    Suporta as modalidades:
-    - NENHUMA: subtotal = preco * quantidade; economia = 0.
-    - DESCONTO_PERCENTUAL: aplica desconto percentual (0 < p <= 100) sobre o bruto.
-    - PRECO_PROMOCIONAL: aplica preco unitario promocional em centavos (< original).
-    - LEVE_X_PAGUE_Y: formato 'X:Y' (0 < Y < X), aplicando desconto em grupos
-      completos e cobrando unidades excedentes pelo preco cheio.
+    Valores abaixo de 1000 g sao exibidos em gramas (ex.: '650 g'); a partir de
+    1000 g sao exibidos em quilogramas (ex.: '1 kg' ou '1,250 kg').
 
     Args:
-        preco_unitario_centavos: Preco unitario original em centavos (>= 0).
-        quantidade: Quantidade de unidades compradas (> 0).
+        peso_gramas: Peso positivo em gramas inteiras.
+
+    Returns:
+        String formatada em 'g' ou 'kg'.
+    """
+    if isinstance(peso_gramas, bool) or not isinstance(peso_gramas, int):
+        raise PesoInvalidoError("O peso em gramas deve ser um numero inteiro.")
+    if peso_gramas <= 0:
+        raise PesoInvalidoError(
+            "O peso em gramas deve ser estritamente maior que zero."
+        )
+
+    if peso_gramas < 1000:
+        return f"{peso_gramas} g"
+
+    quilos, resto_gramas = divmod(peso_gramas, 1000)
+    quilos_fmt = f"{quilos:,}".replace(",", ".")
+    if resto_gramas == 0:
+        return f"{quilos_fmt} kg"
+    return f"{quilos_fmt},{resto_gramas:03d} kg"
+
+
+def converter_entrada_peso_para_gramas(
+    texto: str,
+    em_quilogramas: bool,
+) -> int:
+    """Converte entrada textual de peso (kg ou g) para gramas inteiras com Decimal.
+
+    Args:
+        texto: Texto digitado pelo usuario (ex.: '0,650' ou '650').
+        em_quilogramas: True quando a entrada estiver em kg, False quando em g.
+
+    Returns:
+        Peso inteiro positivo em gramas arredondado via ROUND_HALF_UP.
+    """
+    if not isinstance(texto, str) or not isinstance(em_quilogramas, bool):
+        raise PesoInvalidoError("Entrada de peso ou sinalizador de unidade invalido.")
+
+    limpo = texto.strip()
+    if not limpo:
+        raise PesoInvalidoError("Informe o peso do item.")
+
+    if "," in limpo and "." in limpo:
+        raise PesoInvalidoError(f"Formato de peso invalido: '{texto}'.")
+
+    normalizado = limpo.replace(",", ".")
+    try:
+        valor_dec = Decimal(normalizado)
+    except InvalidOperation as erro:
+        raise PesoInvalidoError(
+            f"Nao foi possivel converter o peso '{texto}'."
+        ) from erro
+
+    if not valor_dec.is_finite() or valor_dec <= _ZERO:
+        raise PesoInvalidoError("O peso informado deve ser maior que zero.")
+
+    fator = _MIL if em_quilogramas else _UNIDADE_INTEIRA
+    gramas_dec = (valor_dec * fator).quantize(
+        _UNIDADE_INTEIRA, rounding=ROUND_HALF_UP
+    )
+    gramas = int(gramas_dec)
+    if gramas <= 0:
+        raise PesoInvalidoError("O peso convertido deve ser maior que zero gramas.")
+
+    return gramas
+
+
+def calcular_item(
+    preco_unitario_centavos: int,
+    quantidade: int = 1,
+    tipo_promocao: TipoPromocao = TipoPromocao.NENHUMA,
+    parametro_promocao: str | None = None,
+    unidade: TipoUnidadeItem = TipoUnidadeItem.UNIDADE,
+    peso_gramas: int | None = None,
+) -> ResultadoCalculoItem:
+    """Calcula subtotal e economia de um item por unidade (UN) ou por peso (KG).
+
+    Suporta as modalidades:
+    - NENHUMA: subtotal = bruto; economia = 0.
+    - DESCONTO_PERCENTUAL: aplica desconto percentual (0 < p <= 100) sobre o bruto.
+    - PRECO_PROMOCIONAL: aplica preco unitario/por-kg promocional (< original).
+    - LEVE_X_PAGUE_Y: exclusivo para UN, aplicando desconto em grupos completos.
+
+    Args:
+        preco_unitario_centavos: Preco por unidade (UN) ou por 1 kg (KG) em centavos.
+        quantidade: Quantidade inteira (> 0 para UN; obrigatoriamente 1 para KG).
         tipo_promocao: Modalidade de promocao aplicada ao item.
         parametro_promocao: Parametro textual estruturado conforme a promocao.
+        unidade: TipoUnidadeItem.UNIDADE ('UN') ou TipoUnidadeItem.QUILOGRAMA ('KG').
+        peso_gramas: Peso positivo em gramas para KG, ou None para UN.
 
     Returns:
         ResultadoCalculoItem contendo subtotal_centavos, economia_centavos e
@@ -234,6 +319,11 @@ def calcular_item(
             "A quantidade deve ser estritamente maior que zero."
         )
 
+    try:
+        unidade_norm = converter_tipo_unidade(unidade)
+    except ErroValidacaoItem as erro:
+        raise PesoInvalidoError(str(erro)) from erro
+
     if parametro_promocao is not None and not isinstance(parametro_promocao, str):
         raise PromocaoInvalidaError(
             "O parametro de promocao deve ser uma string ou None."
@@ -244,9 +334,33 @@ def calcular_item(
     except ErroParametroPromocao as erro:
         raise PromocaoInvalidaError(str(erro)) from erro
 
+    if unidade_norm == TipoUnidadeItem.UNIDADE:
+        if peso_gramas is not None:
+            raise PesoInvalidoError(
+                "Itens por unidade (UN) nao devem receber peso_gramas."
+            )
+        fator_quantidade = Decimal(quantidade)
+    else:
+        if quantidade != 1:
+            raise QuantidadeInvalidaError(
+                "Para itens vendidos por peso (KG), a quantidade deve ser igual a 1."
+            )
+        if isinstance(peso_gramas, bool) or not isinstance(peso_gramas, int):
+            raise PesoInvalidoError(
+                "Para itens vendidos por peso (KG), peso_gramas deve ser um inteiro."
+            )
+        if peso_gramas <= 0:
+            raise PesoInvalidoError(
+                "O peso em gramas deve ser estritamente maior que zero."
+            )
+        if modalidade == TipoPromocao.LEVE_X_PAGUE_Y:
+            raise PromocaoInvalidaError(
+                "A promocao Leve X Pague Y nao se aplica a itens vendidos por peso (KG)."
+            )
+        fator_quantidade = Decimal(peso_gramas) / _MIL
+
     preco_dec = Decimal(preco_unitario_centavos)
-    qtd_dec = Decimal(quantidade)
-    bruto_dec = (preco_dec * qtd_dec).quantize(
+    bruto_dec = (preco_dec * fator_quantidade).quantize(
         _UNIDADE_INTEIRA, rounding=ROUND_HALF_UP
     )
     total_bruto_centavos = int(bruto_dec)
@@ -287,7 +401,7 @@ def calcular_item(
         except ErroParametroPromocao as erro:
             raise PromocaoInvalidaError(str(erro)) from erro
 
-        subtotal_dec = (Decimal(preco_promo_centavos) * qtd_dec).quantize(
+        subtotal_dec = (Decimal(preco_promo_centavos) * fator_quantidade).quantize(
             _UNIDADE_INTEIRA, rounding=ROUND_HALF_UP
         )
         subtotal_centavos = int(subtotal_dec)
@@ -324,12 +438,15 @@ def calcular_item(
 
 __all__ = [
     "ErroCalculoFinanceiro",
+    "PesoInvalidoError",
     "PrecoInvalidoError",
     "PromocaoInvalidaError",
     "QuantidadeInvalidaError",
     "ValorMonetarioInvalidoError",
     "calcular_item",
     "centavos_para_reais",
+    "converter_entrada_peso_para_gramas",
     "formatar_brl",
+    "formatar_peso",
     "reais_para_centavos",
 ]

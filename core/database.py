@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS itens_compra (
     parametro_promocao TEXT,
     subtotal_centavos INTEGER NOT NULL,
     economia_centavos INTEGER NOT NULL,
+    unidade TEXT NOT NULL DEFAULT 'UN',
+    peso_gramas INTEGER,
     FOREIGN KEY (sessao_id) REFERENCES sessoes_compra(id) ON DELETE CASCADE
 );
 """
@@ -169,6 +171,22 @@ def _migrar_schema_sessoes(conexao: sqlite3.Connection) -> None:
         )
 
 
+def _migrar_schema_itens(conexao: sqlite3.Connection) -> None:
+    """Aplica migracoes idempotentes na tabela itens_compra preservando itens UN."""
+    colunas = {
+        str(linha["name"])
+        for linha in conexao.execute("PRAGMA table_info(itens_compra);").fetchall()
+    }
+    if "unidade" not in colunas:
+        conexao.execute(
+            "ALTER TABLE itens_compra ADD COLUMN unidade TEXT NOT NULL DEFAULT 'UN';"
+        )
+    if "peso_gramas" not in colunas:
+        conexao.execute(
+            "ALTER TABLE itens_compra ADD COLUMN peso_gramas INTEGER;"
+        )
+
+
 def inicializar_banco(caminho_banco: Path | str | None = None) -> None:
     """Cria as tabelas, indices e aplica migracoes idempotentes necessarias.
 
@@ -179,6 +197,7 @@ def inicializar_banco(caminho_banco: Path | str | None = None) -> None:
         conexao.execute(_SQL_CRIAR_TABELA_SESSOES)
         _migrar_schema_sessoes(conexao)
         conexao.execute(_SQL_CRIAR_TABELA_ITENS)
+        _migrar_schema_itens(conexao)
         conexao.execute(_SQL_CRIAR_INDICE_ITENS_SESSAO)
         conexao.execute(_SQL_CRIAR_INDICE_SESSOES_STATUS)
 

@@ -8,7 +8,12 @@ from pathlib import Path
 
 from core.config import DB_PATH
 from core.database import inicializar_banco, obter_conexao
-from models.item import ItemCompra, SugestaoProduto, TipoPromocao
+from models.item import (
+    ItemCompra,
+    SugestaoProduto,
+    TipoPromocao,
+    TipoUnidadeItem,
+)
 from models.sessao import (
     ErroValidacaoSessao,
     SessaoCompra,
@@ -81,6 +86,11 @@ def _mapear_sessao(linha: sqlite3.Row) -> SessaoCompra:
 
 def _mapear_item(linha: sqlite3.Row) -> ItemCompra:
     """Converte um registro sqlite3.Row em uma instancia imutavel de ItemCompra."""
+    unidade_bruta = (
+        str(linha["unidade"])
+        if linha["unidade"] is not None
+        else TipoUnidadeItem.UNIDADE.value
+    )
     return ItemCompra(
         id=int(linha["id"]),
         sessao_id=int(linha["sessao_id"]),
@@ -95,6 +105,12 @@ def _mapear_item(linha: sqlite3.Row) -> ItemCompra:
         ),
         subtotal_centavos=int(linha["subtotal_centavos"]),
         economia_centavos=int(linha["economia_centavos"]),
+        unidade=TipoUnidadeItem(unidade_bruta),
+        peso_gramas=(
+            int(linha["peso_gramas"])
+            if linha["peso_gramas"] is not None
+            else None
+        ),
     )
 
 
@@ -320,6 +336,8 @@ class CompraRepository:
             quantidade=item.quantidade,
             tipo_promocao=item.tipo_promocao,
             parametro_promocao=item.parametro_promocao,
+            unidade=item.unidade,
+            peso_gramas=item.peso_gramas,
         )
 
         with obter_conexao(self._caminho_banco) as conexao:
@@ -334,8 +352,10 @@ class CompraRepository:
                     tipo_promocao,
                     parametro_promocao,
                     subtotal_centavos,
-                    economia_centavos
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                    economia_centavos,
+                    unidade,
+                    peso_gramas
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     id_sessao,
@@ -346,6 +366,8 @@ class CompraRepository:
                     item.parametro_promocao,
                     calculo.subtotal_centavos,
                     calculo.economia_centavos,
+                    item.unidade.value,
+                    item.peso_gramas,
                 ),
             )
             novo_item_id = cursor.lastrowid
@@ -373,6 +395,8 @@ class CompraRepository:
             quantidade=item.quantidade,
             tipo_promocao=item.tipo_promocao,
             parametro_promocao=item.parametro_promocao,
+            unidade=item.unidade,
+            peso_gramas=item.peso_gramas,
         )
 
         with obter_conexao(self._caminho_banco) as conexao:
@@ -404,7 +428,9 @@ class CompraRepository:
                     tipo_promocao = ?,
                     parametro_promocao = ?,
                     subtotal_centavos = ?,
-                    economia_centavos = ?
+                    economia_centavos = ?,
+                    unidade = ?,
+                    peso_gramas = ?
                 WHERE id = ?;
                 """,
                 (
@@ -415,6 +441,8 @@ class CompraRepository:
                     item.parametro_promocao,
                     calculo.subtotal_centavos,
                     calculo.economia_centavos,
+                    item.unidade.value,
+                    item.peso_gramas,
                     id_item,
                 ),
             )
@@ -454,7 +482,9 @@ class CompraRepository:
                     tipo_promocao,
                     parametro_promocao,
                     subtotal_centavos,
-                    economia_centavos
+                    economia_centavos,
+                    unidade,
+                    peso_gramas
                 FROM itens_compra
                 WHERE sessao_id = ?
                 ORDER BY id ASC;

@@ -7,9 +7,9 @@ from datetime import datetime
 
 import flet as ft
 
-from models.item import ItemCompra
+from models.item import ItemCompra, TipoUnidadeItem
 from models.sessao import SessaoCompra
-from services.calculadora import formatar_brl
+from services.calculadora import formatar_brl, formatar_peso
 from services.exportacao import gerar_resumo_texto_compra
 from services.gamificacao import FeedbackGamificacao
 from ui.components.card_item import formatar_rotulo_promocao
@@ -89,7 +89,18 @@ def _linha_detalhe(
 def _linha_item_comprado(item: ItemCompra) -> ft.Container:
     """Constroi card compacto somente leitura para um item do historico."""
     rotulo_promo = formatar_rotulo_promocao(item)
-    subtitulo = f"{item.quantidade}x {formatar_brl(item.preco_unitario_centavos)}"
+    if (
+        item.unidade == TipoUnidadeItem.QUILOGRAMA
+        and item.peso_gramas is not None
+    ):
+        subtitulo = (
+            f"{formatar_peso(item.peso_gramas)} x "
+            f"{formatar_brl(item.preco_unitario_centavos)}/kg"
+        )
+    else:
+        subtitulo = (
+            f"{item.quantidade}x {formatar_brl(item.preco_unitario_centavos)}"
+        )
     if rotulo_promo:
         subtitulo = f"{subtitulo} | {rotulo_promo}"
 

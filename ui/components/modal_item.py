@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import Decimal
 
 import flet as ft
 
@@ -12,12 +13,15 @@ from models.item import (
     ResultadoCalculoItem,
     SugestaoProduto,
     TipoPromocao,
+    TipoUnidadeItem,
 )
 from services.calculadora import (
     ErroCalculoFinanceiro,
+    PesoInvalidoError,
     ValorMonetarioInvalidoError,
     calcular_item,
     centavos_para_reais,
+    converter_entrada_peso_para_gramas,
     formatar_brl,
     reais_para_centavos,
 )
@@ -155,6 +159,9 @@ def construir_item_do_formulario(
     texto_pague_y: str = "",
     item_id: int | None = None,
     sessao_id: int | None = None,
+    unidade: TipoUnidadeItem = TipoUnidadeItem.UNIDADE,
+    peso_texto: str = "",
+    peso_em_kg: bool = True,
 ) -> tuple[ItemCompra, ResultadoCalculoItem]:
     """Valida todas as entradas do formulario e calcula subtotal/economia via servico.
 
@@ -166,7 +173,23 @@ def construir_item_do_formulario(
         raise ErroFormularioItem("Informe o nome do produto.", campo="nome")
 
     preco_centavos = converter_preco_brl_ui(preco_texto, campo="preco")
-    quantidade = converter_quantidade_ui(quantidade_texto, campo="quantidade")
+
+    peso_gramas: int | None = None
+    if unidade == TipoUnidadeItem.QUILOGRAMA:
+        quantidade = 1
+        try:
+            peso_gramas = converter_entrada_peso_para_gramas(
+                peso_texto,
+                em_quilogramas=peso_em_kg,
+            )
+        except PesoInvalidoError as erro:
+            raise ErroFormularioItem(str(erro), campo="peso") from erro
+    else:
+        quantidade = converter_quantidade_ui(
+            quantidade_texto,
+            campo="quantidade",
+        )
+
     parametro = montar_parametro_promocao_ui(
         tipo_promocao=tipo_promocao,
         texto_percentual=texto_percentual,
@@ -188,6 +211,8 @@ def construir_item_do_formulario(
             quantidade=quantidade,
             tipo_promocao=tipo_promocao,
             parametro_promocao=parametro,
+            unidade=unidade,
+            peso_gramas=peso_gramas,
         )
         item = ItemCompra(
             id=item_id,
@@ -199,6 +224,8 @@ def construir_item_do_formulario(
             parametro_promocao=parametro,
             subtotal_centavos=resultado.subtotal_centavos,
             economia_centavos=resultado.economia_centavos,
+            unidade=unidade,
+            peso_gramas=peso_gramas,
         )
     except (ErroCalculoFinanceiro, ErroValidacaoItem) as erro:
         raise ErroFormularioItem(str(erro), campo=campo_erro_promo) from erro
@@ -209,6 +236,15 @@ def construir_item_do_formulario(
 def _formatar_centavos_para_input(centavos: int) -> str:
     """Converte centavos inteiros para string PT-BR sem simbolo monetario."""
     return f"{centavos_para_reais(centavos):.2f}".replace(".", ",")
+
+
+def _formatar_peso_para_input(peso_gramas: int) -> tuple[str, bool]:
+    """Formata gramas para preenchimento inicial do campo (texto, em_quilogramas)."""
+    if peso_gramas < 1000:
+        return str(peso_gramas), False
+    em_kg = Decimal(peso_gramas) / Decimal("1000")
+    texto = f"{em_kg:.3f}".rstrip("0").rstrip(".").replace(".", ",")
+    return texto, True
 
 
 def criar_bottom_sheet_item(
@@ -231,9 +267,26 @@ def criar_bottom_sheet_item(
         Instancia de ft.BottomSheet pronta para exibicao via page.show_dialog.
     """
     em_edicao = item_existente is not None
+    unidade_inicial = (
+        item_existente.unidade if item_existente else TipoUnidadeItem.UNIDADE
+    )
     tipo_inicial = (
         item_existente.tipo_promocao if item_existente else TipoPromocao.NENHUMA
     )
+
+    valor_peso_inicial = ""
+    peso_em_kg_inicial = True
+    if (
+        item_existente
+        and item_existente.unidade == TipoUnidadeItem.QUILOGRAMA
+        and item_existente.peso_gramas is not None
+    ):
+        valor_peso_inicial, peso_em_kg_inicial = _formatar_peso_para_input(
+            item_existente.peso_gramas
+        )
+
+    unidade_selecionada: list[TipoUnidadeItem] = [unidade_inicial]
+    peso_em_kg: list[bool] = [peso_em_kg_inicial]
 
     valor_percentual_inicial = ""
     valor_preco_promo_inicial = ""
@@ -265,7 +318,11 @@ def criar_bottom_sheet_item(
         autofocus=not em_edicao,
     )
     campo_preco = ft.TextField(
-        label="Preço unitário",
+        label=(
+            "Preço por kg (R$)"
+            if unidade_inicial == TipoUnidadeItem.QUILOGRAMA
+            else "Preço unitário"
+        ),
         hint_text="0,00",
         prefix="R$ ",
         value=(
@@ -288,6 +345,17 @@ def criar_bottom_sheet_item(
         focused_border_color=ROXO_NEON,
         color=TEXTO_PRIMARIO,
         width=76,
+    )
+    campo_peso = ft.TextField(
+        label="Peso",
+        hint_text="Ex.: 0,650" if peso_em_kg_inicial else "Ex.: 650",
+        value=valor_peso_inicial,
+        keyboard_type=ft.KeyboardType.NUMBER,
+        border_color=BORDA_SUTIL,
+        focused_border_color=ROXO_NEON,
+        color=TEXTO_PRIMARIO,
+        width=110,
+        data="campo_peso",
     )
 
     opcoes_promocao: list[tuple[TipoPromocao, str, ft.IconData]] = [
@@ -334,7 +402,11 @@ def criar_bottom_sheet_item(
         visible=tipo_inicial == TipoPromocao.DESCONTO_PERCENTUAL,
     )
     campo_preco_promo = ft.TextField(
-        label="Preço promocional unitário",
+        label=(
+            "Preço promocional por kg"
+            if unidade_inicial == TipoUnidadeItem.QUILOGRAMA
+            else "Preço promocional unitário"
+        ),
         hint_text="0,00",
         prefix="R$ ",
         value=valor_preco_promo_inicial,
@@ -419,11 +491,15 @@ def criar_bottom_sheet_item(
         "nome": campo_nome,
         "preco": campo_preco,
         "quantidade": campo_qtd,
+        "peso": campo_peso,
         "percentual": campo_percentual,
         "preco_promocional": campo_preco_promo,
         "leve_x": campo_leve_x,
         "pague_y": campo_pague_y,
     }
+
+    pills_modo_unidade: dict[TipoUnidadeItem, tuple[ft.Container, ft.Text]] = {}
+    pills_escala_peso: dict[bool, tuple[ft.Container, ft.Text]] = {}
 
     def _controle_montado(controle: ft.Control) -> bool:
         try:
@@ -440,10 +516,18 @@ def criar_bottom_sheet_item(
     def obter_tipo_selecionado() -> TipoPromocao:
         return tipo_selecionado[0]
 
+    def obter_unidade_selecionada() -> TipoUnidadeItem:
+        return unidade_selecionada[0]
+
     def aplicar_estilo_cards_promocao() -> None:
         atual = obter_tipo_selecionado()
+        por_peso = obter_unidade_selecionada() == TipoUnidadeItem.QUILOGRAMA
         for tipo_card, (card, icone, rotulo) in cards_promocao.items():
-            ativo = tipo_card == atual
+            desabilitado = (
+                por_peso and tipo_card == TipoPromocao.LEVE_X_PAGUE_Y
+            )
+            ativo = (not desabilitado) and (tipo_card == atual)
+            card.opacity = 0.38 if desabilitado else 1.0
             card.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
             card.border = ft.Border.all(
                 1.5 if ativo else 1,
@@ -456,9 +540,19 @@ def criar_bottom_sheet_item(
 
     def atualizar_previa(atualizar_controles: bool = True) -> None:
         tipo_atual = obter_tipo_selecionado()
+        un_atual = obter_unidade_selecionada()
         try:
             preco_c = converter_preco_brl_ui(campo_preco.value or "")
-            qtd_atual = converter_quantidade_ui(campo_qtd.value or "")
+            if un_atual == TipoUnidadeItem.QUILOGRAMA:
+                qtd_atual = 1
+                peso_g: int | None = converter_entrada_peso_para_gramas(
+                    campo_peso.value or "",
+                    em_quilogramas=peso_em_kg[0],
+                )
+            else:
+                qtd_atual = converter_quantidade_ui(campo_qtd.value or "")
+                peso_g = None
+
             parametro = montar_parametro_promocao_ui(
                 tipo_promocao=tipo_atual,
                 texto_percentual=campo_percentual.value or "",
@@ -471,6 +565,8 @@ def criar_bottom_sheet_item(
                 quantidade=qtd_atual,
                 tipo_promocao=tipo_atual,
                 parametro_promocao=parametro,
+                unidade=un_atual,
+                peso_gramas=peso_g,
             )
             texto_previa_subtotal.value = formatar_brl(calc.subtotal_centavos)
             texto_previa_economia.value = (
@@ -479,7 +575,11 @@ def criar_bottom_sheet_item(
             texto_previa_economia.color = (
                 STATUS_ECONOMIA if calc.economia_centavos > 0 else TEXTO_SECUNDARIO
             )
-        except (ErroFormularioItem, ErroCalculoFinanceiro, ErroValidacaoItem):
+        except (
+            ErroFormularioItem,
+            ErroCalculoFinanceiro,
+            ErroValidacaoItem,
+        ):
             texto_previa_subtotal.value = "--"
             texto_previa_economia.value = "Preencha os campos para calcular"
             texto_previa_economia.color = TEXTO_SECUNDARIO
@@ -489,6 +589,11 @@ def criar_bottom_sheet_item(
             texto_previa_economia.update()
 
     def ao_trocar_promocao(novo_tipo: TipoPromocao) -> None:
+        if (
+            obter_unidade_selecionada() == TipoUnidadeItem.QUILOGRAMA
+            and novo_tipo == TipoPromocao.LEVE_X_PAGUE_Y
+        ):
+            return
         limpar_erros()
         tipo_selecionado[0] = novo_tipo
         aplicar_estilo_cards_promocao()
@@ -623,6 +728,9 @@ def criar_bottom_sheet_item(
                 texto_pague_y=campo_pague_y.value or "",
                 item_id=item_existente.id if item_existente else None,
                 sessao_id=sessao_id,
+                unidade=obter_unidade_selecionada(),
+                peso_texto=campo_peso.value or "",
+                peso_em_kg=peso_em_kg[0],
             )
         except ErroFormularioItem as erro:
             campo_alvo = mapa_campos.get(erro.campo)
@@ -696,14 +804,14 @@ def criar_bottom_sheet_item(
     campo_nome.on_change = ao_alterar_nome
     campo_preco.on_change = ao_alterar_campo
     campo_qtd.on_change = ao_alterar_campo
+    campo_peso.on_change = ao_alterar_campo
     campo_percentual.on_change = ao_alterar_campo
     campo_preco_promo.on_change = ao_alterar_campo
     campo_leve_x.on_change = ao_alterar_campo
     campo_pague_y.on_change = ao_alterar_campo
 
-    linha_preco_qtd = ft.Row(
+    bloco_qtd_un = ft.Row(
         controls=[
-            campo_preco,
             ft.IconButton(
                 icon=ft.Icons.REMOVE,
                 icon_color=TEXTO_PRIMARIO,
@@ -720,7 +828,139 @@ def criar_bottom_sheet_item(
                 on_click=lambda _e: ajustar_qtd(1),
             ),
         ],
-        spacing=4,
+        spacing=2,
+        tight=True,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        visible=unidade_inicial == TipoUnidadeItem.UNIDADE,
+    )
+
+    def aplicar_estilo_escala_peso() -> None:
+        for chave_kg, (pill, txt) in pills_escala_peso.items():
+            ativo = peso_em_kg[0] == chave_kg
+            pill.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
+            pill.border = ft.Border.all(
+                1.5 if ativo else 1,
+                ROXO_NEON if ativo else BORDA_SUTIL,
+            )
+            txt.color = TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO
+            txt.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
+
+    def alternar_escala_peso(usar_kg: bool) -> None:
+        peso_em_kg[0] = usar_kg
+        campo_peso.hint_text = "Ex.: 0,650" if usar_kg else "Ex.: 650"
+        campo_peso.error = None
+        aplicar_estilo_escala_peso()
+        atualizar_previa(atualizar_controles=False)
+        if _controle_montado(sheet):
+            sheet.update()
+
+    controles_toggle_peso: list[ft.Control] = []
+    for usar_kg, rotulo_escala, tag_data in (
+        (True, "kg", "toggle_peso:KG"),
+        (False, "g", "toggle_peso:G"),
+    ):
+        txt_escala = ft.Text(
+            rotulo_escala,
+            size=TAMANHO_LEGENDA,
+            text_align=ft.TextAlign.CENTER,
+        )
+        pill_escala = ft.Container(
+            content=txt_escala,
+            data=tag_data,
+            width=44,
+            height=44,
+            border_radius=ft.BorderRadius.all(10),
+            alignment=ft.Alignment.CENTER,
+            animate=ft.Animation(160, ft.AnimationCurve.EASE_OUT),
+            on_click=lambda _e, k=usar_kg: alternar_escala_peso(k),
+        )
+        pills_escala_peso[usar_kg] = (pill_escala, txt_escala)
+        controles_toggle_peso.append(pill_escala)
+
+    aplicar_estilo_escala_peso()
+
+    bloco_peso_kg = ft.Row(
+        controls=[campo_peso, *controles_toggle_peso],
+        spacing=6,
+        tight=True,
+        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        visible=unidade_inicial == TipoUnidadeItem.QUILOGRAMA,
+    )
+
+    def aplicar_estilo_modo_unidade() -> None:
+        un_atual = obter_unidade_selecionada()
+        for modo_un, (pill, txt) in pills_modo_unidade.items():
+            ativo = modo_un == un_atual
+            pill.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
+            pill.border = ft.Border.all(
+                1.5 if ativo else 1,
+                ROXO_NEON if ativo else BORDA_SUTIL,
+            )
+            pill.shadow = sombra_card_ativo if ativo else None
+            txt.color = TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO
+            txt.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
+
+    def ao_trocar_modo_unidade(nova_unidade: TipoUnidadeItem) -> None:
+        limpar_erros()
+        unidade_selecionada[0] = nova_unidade
+        por_peso = nova_unidade == TipoUnidadeItem.QUILOGRAMA
+
+        campo_preco.label = "Preço por kg (R$)" if por_peso else "Preço unitário"
+        campo_preco_promo.label = (
+            "Preço promocional por kg"
+            if por_peso
+            else "Preço promocional unitário"
+        )
+        bloco_qtd_un.visible = not por_peso
+        bloco_peso_kg.visible = por_peso
+
+        if por_peso and tipo_selecionado[0] == TipoPromocao.LEVE_X_PAGUE_Y:
+            tipo_selecionado[0] = TipoPromocao.NENHUMA
+            linha_leve_pague.visible = False
+
+        aplicar_estilo_modo_unidade()
+        aplicar_estilo_cards_promocao()
+        atualizar_previa(atualizar_controles=False)
+        if _controle_montado(sheet):
+            sheet.update()
+
+    controles_modo_unidade: list[ft.Control] = []
+    for modo_un, rotulo_modo in (
+        (TipoUnidadeItem.UNIDADE, "Unidade (un)"),
+        (TipoUnidadeItem.QUILOGRAMA, "Por peso (kg / g)"),
+    ):
+        txt_modo = ft.Text(
+            rotulo_modo,
+            size=TAMANHO_CORPO - 1,
+            text_align=ft.TextAlign.CENTER,
+        )
+        pill_modo = ft.Container(
+            content=txt_modo,
+            data=f"modo_unidade:{modo_un.value}",
+            height=48,
+            border_radius=ft.BorderRadius.all(12),
+            alignment=ft.Alignment.CENTER,
+            animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
+            expand=True,
+            on_click=lambda _e, u=modo_un: ao_trocar_modo_unidade(u),
+        )
+        pills_modo_unidade[modo_un] = (pill_modo, txt_modo)
+        controles_modo_unidade.append(pill_modo)
+
+    aplicar_estilo_modo_unidade()
+
+    linha_modo_unidade = ft.Row(
+        controls=controles_modo_unidade,
+        spacing=10,
+    )
+
+    linha_preco_qtd = ft.Row(
+        controls=[
+            campo_preco,
+            bloco_qtd_un,
+            bloco_peso_kg,
+        ],
+        spacing=6,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
@@ -792,6 +1032,7 @@ def criar_bottom_sheet_item(
                     weight=ft.FontWeight.BOLD,
                     color=TEXTO_PRIMARIO,
                 ),
+                linha_modo_unidade,
                 campo_nome,
                 painel_sugestoes,
                 linha_preco_qtd,

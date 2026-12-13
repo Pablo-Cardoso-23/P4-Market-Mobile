@@ -9,9 +9,14 @@ from pathlib import Path
 from typing import Final
 
 from core.config import DB_PATH
-from models.item import ErroValidacaoDominio, ItemCompra, TipoPromocao
+from models.item import (
+    ErroValidacaoDominio,
+    ItemCompra,
+    TipoPromocao,
+    TipoUnidadeItem,
+)
 from models.sessao import SessaoCompra
-from services.calculadora import formatar_brl
+from services.calculadora import formatar_brl, formatar_peso
 
 _PREFIXOS_FORMULA_CSV: Final[tuple[str, ...]] = ("=", "+", "-", "@", "\t", "\r")
 _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
@@ -24,6 +29,8 @@ _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
     "total_economizado_brl",
     "item_nome",
     "quantidade",
+    "unidade",
+    "peso_gramas",
     "preco_unitario_brl",
     "tipo_promocao",
     "parametro_promocao",
@@ -53,7 +60,13 @@ def _descrever_promocao_texto(item: ItemCompra) -> str | None:
 
     if item.tipo_promocao == TipoPromocao.PRECO_PROMOCIONAL:
         if item.parametro_promocao and item.parametro_promocao.isdigit():
-            return f"Preço promocional {formatar_brl(int(item.parametro_promocao))}"
+            sufixo = (
+                "/kg" if item.unidade == TipoUnidadeItem.QUILOGRAMA else ""
+            )
+            return (
+                f"Preço promocional "
+                f"{formatar_brl(int(item.parametro_promocao))}{sufixo}"
+            )
         return "Preço promocional"
 
     if item.tipo_promocao == TipoPromocao.LEVE_X_PAGUE_Y:
@@ -133,11 +146,22 @@ def gerar_resumo_texto_compra(
                 raise ErroExportacao(
                     "Todos os elementos de 'itens' devem ser ItemCompra."
                 )
-            linha_item = (
-                f"{indice}. {item.nome} - "
-                f"{item.quantidade}x {formatar_brl(item.preco_unitario_centavos)} = "
-                f"{formatar_brl(item.subtotal_centavos)}"
-            )
+            if (
+                item.unidade == TipoUnidadeItem.QUILOGRAMA
+                and item.peso_gramas is not None
+            ):
+                linha_item = (
+                    f"{indice}. {item.nome} - "
+                    f"{formatar_peso(item.peso_gramas)} x "
+                    f"{formatar_brl(item.preco_unitario_centavos)}/kg = "
+                    f"{formatar_brl(item.subtotal_centavos)}"
+                )
+            else:
+                linha_item = (
+                    f"{indice}. {item.nome} - "
+                    f"{item.quantidade}x {formatar_brl(item.preco_unitario_centavos)} = "
+                    f"{formatar_brl(item.subtotal_centavos)}"
+                )
             detalhes_promo: list[str] = []
             desc_promo = _descrever_promocao_texto(item)
             if desc_promo is not None:
@@ -237,6 +261,8 @@ def gerar_csv_historico(
                     "",
                     "",
                     "",
+                    "",
+                    "",
                 ]
             )
             continue
@@ -251,6 +277,9 @@ def gerar_csv_historico(
                 if item.parametro_promocao is not None
                 else ""
             )
+            peso_str = (
+                str(item.peso_gramas) if item.peso_gramas is not None else ""
+            )
             escritor.writerow(
                 [
                     sessao_id_str,
@@ -262,6 +291,8 @@ def gerar_csv_historico(
                     total_economizado_brl,
                     sanitizar_celula_csv(item.nome),
                     str(item.quantidade),
+                    sanitizar_celula_csv(item.unidade.value),
+                    peso_str,
                     formatar_brl(item.preco_unitario_centavos),
                     sanitizar_celula_csv(item.tipo_promocao.value),
                     param_promo,

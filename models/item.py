@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from enum import StrEnum
 
 _PADRAO_INTEIRO: re.Pattern[str] = re.compile(r"^[+-]?\d+$")
@@ -30,6 +30,29 @@ class TipoPromocao(StrEnum):
     DESCONTO_PERCENTUAL = "DESCONTO_PERCENTUAL"
     PRECO_PROMOCIONAL = "PRECO_PROMOCIONAL"
     LEVE_X_PAGUE_Y = "LEVE_X_PAGUE_Y"
+
+
+class TipoUnidadeItem(StrEnum):
+    """Unidade de comercializacao do item no carrinho (contagem ou peso)."""
+
+    UNIDADE = "UN"
+    QUILOGRAMA = "KG"
+
+
+def converter_tipo_unidade(valor: object) -> TipoUnidadeItem:
+    """Converte e valida um valor para o enum TipoUnidadeItem."""
+    if isinstance(valor, TipoUnidadeItem):
+        return valor
+    if isinstance(valor, str):
+        try:
+            return TipoUnidadeItem(valor.strip().upper())
+        except ValueError as erro:
+            raise ErroValidacaoItem(
+                f"Tipo de unidade desconhecido: '{valor}'."
+            ) from erro
+    raise ErroValidacaoItem(
+        "A unidade do item deve ser uma instancia de TipoUnidadeItem."
+    )
 
 
 def validar_inteiro_estrito(valor: object, nome_campo: str) -> int:
@@ -251,6 +274,8 @@ class ItemCompra:
     economia_centavos: int = 0
     id: int | None = None
     sessao_id: int | None = None
+    unidade: TipoUnidadeItem = TipoUnidadeItem.UNIDADE
+    peso_gramas: int | None = None
 
     def __post_init__(self) -> None:
         """Executa validacao rigorosa de todos os campos do item."""
@@ -272,8 +297,33 @@ class ItemCompra:
                 "A quantidade do item deve ser maior que zero."
             )
 
+        unidade_normalizada = converter_tipo_unidade(self.unidade)
+        object.__setattr__(self, "unidade", unidade_normalizada)
+
         tipo_normalizado = converter_tipo_promocao(self.tipo_promocao)
         object.__setattr__(self, "tipo_promocao", tipo_normalizado)
+
+        if unidade_normalizada == TipoUnidadeItem.UNIDADE:
+            if self.peso_gramas is not None:
+                raise ErroValidacaoItem(
+                    "Itens por unidade (UN) nao devem possuir peso_gramas."
+                )
+        else:
+            if qtd != 1:
+                raise ErroValidacaoItem(
+                    "Itens vendidos por peso (KG) devem ter quantidade igual a 1."
+                )
+            peso_validado = validar_inteiro_estrito(
+                self.peso_gramas, "peso_gramas"
+            )
+            if peso_validado <= 0:
+                raise ErroValidacaoItem(
+                    "O peso_gramas do item por peso (KG) deve ser maior que zero."
+                )
+            if tipo_normalizado == TipoPromocao.LEVE_X_PAGUE_Y:
+                raise ErroParametroPromocao(
+                    "A promocao Leve X Pague Y nao se aplica a itens vendidos por peso."
+                )
 
         parametro_normalizado = normalizar_parametro_promocao(
             tipo_promocao=tipo_normalizado,
@@ -303,7 +353,18 @@ class ItemCompra:
             and tipo_normalizado == TipoPromocao.NENHUMA
             and preco > 0
         ):
-            object.__setattr__(self, "subtotal_centavos", preco * qtd)
+            if unidade_normalizada == TipoUnidadeItem.QUILOGRAMA and (
+                self.peso_gramas is not None
+            ):
+                subtotal_auto = int(
+                    (
+                        (Decimal(preco) * Decimal(self.peso_gramas))
+                        / Decimal("1000")
+                    ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+                )
+                object.__setattr__(self, "subtotal_centavos", subtotal_auto)
+            else:
+                object.__setattr__(self, "subtotal_centavos", preco * qtd)
 
         if self.id is not None:
             id_validado = validar_inteiro_estrito(self.id, "id")
@@ -374,7 +435,9 @@ __all__ = [
     "ResultadoCalculoItem",
     "SugestaoProduto",
     "TipoPromocao",
+    "TipoUnidadeItem",
     "converter_tipo_promocao",
+    "converter_tipo_unidade",
     "extrair_leve_x_pague_y",
     "extrair_percentual_promocao",
     "extrair_preco_promocional_centavos",
