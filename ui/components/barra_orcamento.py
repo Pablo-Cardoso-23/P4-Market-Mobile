@@ -12,7 +12,11 @@ from services.calculadora import (
     formatar_brl,
     reais_para_centavos,
 )
-from services.gamificacao import NivelAlertaOrcamento, StatusOrcamento
+from services.gamificacao import (
+    NivelAlertaOrcamento,
+    StatusOrcamento,
+    formatar_percentual_pt_br,
+)
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
     BORDA_SUTIL,
@@ -152,7 +156,7 @@ class BarraOrcamento(ft.Container):
                 ft.Column(
                     controls=[
                         ft.Text(
-                            "Orcamento da compra",
+                            "Orçamento da compra",
                             size=TAMANHO_LEGENDA,
                             color=TEXTO_SECUNDARIO,
                         ),
@@ -212,7 +216,9 @@ class BarraOrcamento(ft.Container):
             limite_fmt = formatar_brl(limite_centavos)
             self._texto_gasto_vs_limite.value = f"{gasto_fmt} / {limite_fmt}"
             if status.percentual_consumido is not None:
-                self._texto_percentual.value = f"{status.percentual_consumido}%"
+                self._texto_percentual.value = formatar_percentual_pt_br(
+                    status.percentual_consumido
+                )
             else:
                 self._texto_percentual.value = "100%+"
 

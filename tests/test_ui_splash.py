@@ -135,7 +135,15 @@ class TestMontagemInicialMain:
         assert len(pagina.controles_adicionados) == 1
         assert len(pagina.tarefas_agendadas) == 1
 
-        area_conteudo = pagina.controles_adicionados[0]
+        area_segura = pagina.controles_adicionados[0]
+        assert isinstance(area_segura, ft.SafeArea)
+        assert area_segura.avoid_intrusions_top is True
+        assert area_segura.avoid_intrusions_bottom is False
+        assert area_segura.avoid_intrusions_left is True
+        assert area_segura.avoid_intrusions_right is True
+        assert area_segura.expand is True
+
+        area_conteudo = area_segura.content
         assert isinstance(area_conteudo, ft.Container)
         assert isinstance(area_conteudo.content, SplashScreenP4Market)
 

@@ -16,6 +16,7 @@ from services.gamificacao import (
     NivelAlertaOrcamento,
     avaliar_orcamento_atual,
     calcular_metricas_dashboard,
+    formatar_percentual_pt_br,
     gerar_feedback_compra,
 )
 from ui.components.grafico_orcamento import GraficoOrcamento
@@ -469,14 +470,14 @@ class DashboardView(ft.Column):
             titulo = "Nenhuma compra salva ainda"
             descricao = (
                 "Finalize e salve sua primeira compra na aba Carrinho para "
-                "desbloquear metricas, graficos e feedback gamificado."
+                "desbloquear métricas, gráficos e feedback gamificado."
             )
             acao_extra: list[ft.Control] = []
         else:
             titulo = "Nenhuma compra neste periodo"
             descricao = (
-                "Nao ha compras salvas nos dias selecionados. "
-                "Altere o filtro acima para visualizar todo o historico."
+                "Não há compras salvas nos dias selecionados. "
+                "Altere o filtro acima para visualizar todo o histórico."
             )
             acao_extra = [
                 ft.OutlinedButton(
@@ -732,7 +733,7 @@ class DashboardView(ft.Column):
             self._texto_subtitulo.value = "1 compra salva no periodo selecionado"
         else:
             self._texto_subtitulo.value = (
-                f"{total_periodo} compras salvas no periodo selecionado"
+                f"{total_periodo} compras salvas no período selecionado"
             )
 
         if not self._sessoes_filtradas:
@@ -742,7 +743,7 @@ class DashboardView(ft.Column):
         metricas = calcular_metricas_dashboard(self._sessoes_filtradas)
 
         if metricas.taxa_adesao_orcamento is not None:
-            valor_adesao = f"{metricas.taxa_adesao_orcamento}%"
+            valor_adesao = formatar_percentual_pt_br(metricas.taxa_adesao_orcamento)
             subtitulo_adesao = "Dentro do limite"
             cor_adesao = (
                 STATUS_ECONOMIA
@@ -782,7 +783,7 @@ class DashboardView(ft.Column):
                             subtitulo="Por compra",
                         ),
                         _criar_card_kpi(
-                            titulo="Adesao ao Orcamento",
+                            titulo="Adesão ao Orçamento",
                             valor=valor_adesao,
                             subtitulo=subtitulo_adesao,
                             cor_valor=cor_adesao,

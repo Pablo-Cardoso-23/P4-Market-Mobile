@@ -101,6 +101,19 @@ def _validar_centavos_nao_negativos(valor: object, nome_campo: str) -> int:
     return valor
 
 
+def formatar_percentual_pt_br(percentual: Decimal) -> str:
+    """Formata um percentual Decimal com virgula decimal no padrao PT-BR.
+
+    Args:
+        percentual: Valor percentual em Decimal.
+
+    Returns:
+        Texto formatado com duas casas decimais, virgula e simbolo '%'.
+    """
+    valor_arredondado = percentual.quantize(_DUAS_CASAS, rounding=ROUND_HALF_UP)
+    return f"{str(valor_arredondado).replace('.', ',')}%"
+
+
 def avaliar_orcamento_atual(
     total_gasto_centavos: int,
     limite_centavos: int | None,
@@ -176,8 +189,8 @@ def avaliar_orcamento_atual(
             valor_restante_centavos=0,
             valor_excedente_centavos=excedente,
             mensagem_curta=(
-                f"Orcamento excedido em {formatar_brl(excedente)} "
-                f"({percentual_consumido}%)."
+                f"Orçamento excedido em {formatar_brl(excedente)} "
+                f"({formatar_percentual_pt_br(percentual_consumido)})."
             ),
             cor_hex=STATUS_LIMITE,
         )
@@ -204,7 +217,7 @@ def avaliar_orcamento_atual(
             valor_restante_centavos=restante,
             valor_excedente_centavos=0,
             mensagem_curta=(
-                f"Atencao: {percentual_consumido}% do limite usado. "
+                f"Atenção: {formatar_percentual_pt_br(percentual_consumido)} do limite usado. "
                 f"Restam {formatar_brl(restante)}."
             ),
             cor_hex=STATUS_ALERTA,
@@ -217,7 +230,7 @@ def avaliar_orcamento_atual(
         valor_restante_centavos=restante,
         valor_excedente_centavos=0,
         mensagem_curta=(
-            f"Orcamento seguro ({percentual_consumido}%). "
+            f"Orçamento seguro ({formatar_percentual_pt_br(percentual_consumido)}). "
             f"Restam {formatar_brl(restante)}."
         ),
         cor_hex=STATUS_ECONOMIA,
@@ -452,5 +465,6 @@ __all__ = [
     "StatusOrcamento",
     "avaliar_orcamento_atual",
     "calcular_metricas_dashboard",
+    "formatar_percentual_pt_br",
     "gerar_feedback_compra",
 ]

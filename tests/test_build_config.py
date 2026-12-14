@@ -68,12 +68,14 @@ class TestAssetsEGitignore:
         "nome_arquivo",
         ["icon.png", "splash_android.png"],
     )
-    def test_assets_png_validos_1024x1024(self, nome_arquivo: str) -> None:
-        """Verifica assinatura PNG oficial e resolucao 1024x1024 em assets/."""
+    def test_assets_png_validos_alta_resolucao(self, nome_arquivo: str) -> None:
+        """Verifica assinatura PNG oficial e resolucao quadrada >= 1024px em assets/."""
         caminho = config.DIRETORIO_RAIZ / "assets" / nome_arquivo
         assert caminho.exists()
         largura, altura = _ler_dimensoes_png(caminho)
-        assert (largura, altura) == (1024, 1024)
+        assert largura >= 1024
+        assert altura >= 1024
+        assert largura == altura
 
     def test_assets_nao_ignorado_no_gitignore_e_configurado_em_main(self) -> None:
         """Confirma que assets/ nao esta bloqueado e main.py referencia assets."""

@@ -300,7 +300,7 @@ class CarrinhoView(ft.Column):
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Text(
-                        "Seu carrinho esta vazio",
+                        "Seu carrinho está vazio",
                         size=TAMANHO_TITULO_SECAO,
                         weight=ft.FontWeight.BOLD,
                         color=TEXTO_PRIMARIO,
@@ -308,7 +308,7 @@ class CarrinhoView(ft.Column):
                     ),
                     ft.Text(
                         "Toque em Adicionar Item para registrar produtos, "
-                        "aplicar promocoes e acompanhar seu orcamento offline.",
+                        "aplicar promoções e acompanhar seu orçamento offline.",
                         size=TAMANHO_CORPO,
                         color=TEXTO_SECUNDARIO,
                         text_align=ft.TextAlign.CENTER,

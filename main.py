@@ -141,7 +141,17 @@ def main(page: ft.Page) -> None:
     splash = SplashScreenP4Market(on_concluir=ao_concluir_splash)
     area_conteudo.content = splash
 
-    page.add(area_conteudo)
+    area_segura = ft.SafeArea(
+        content=area_conteudo,
+        avoid_intrusions_top=True,
+        avoid_intrusions_bottom=False,
+        avoid_intrusions_left=True,
+        avoid_intrusions_right=True,
+        minimum_padding=ft.Padding.only(top=4),
+        expand=True,
+    )
+
+    page.add(area_segura)
     page.run_task(splash.executar_animacao)
 
 

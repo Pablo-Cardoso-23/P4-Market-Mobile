@@ -168,14 +168,16 @@ class TestSmokeComponentesEViewFlet:
 
     def test_instanciacao_componentes_e_modais(self, tmp_path: Path) -> None:
         """Instancia todos os componentes de ui/components/ sem erros ou warnings."""
-        status = avaliar_orcamento_atual(8500, 10000)
+        status = avaliar_orcamento_atual(5363, 10000)
         barra = BarraOrcamento(
-            total_gasto_centavos=8500,
+            total_gasto_centavos=5363,
             limite_centavos=10000,
             status=status,
             on_alterar_limite=lambda _v: None,
         )
         assert isinstance(barra, ft.Container)
+        assert barra._texto_percentual.value == "53,63%"
+        assert "Orçamento seguro (53,63%)" in (barra._texto_aviso.value or "")
 
         item = ItemCompra(
             id=1,

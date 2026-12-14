@@ -15,6 +15,7 @@ from services.gamificacao import (
     NivelAlertaOrcamento,
     avaliar_orcamento_atual,
     calcular_metricas_dashboard,
+    formatar_percentual_pt_br,
     gerar_feedback_compra,
 )
 
@@ -156,6 +157,19 @@ class TestAvaliacaoOrcamentoAtual:
         assert status.valor_restante_centavos == restante_esp
         assert status.valor_excedente_centavos == excedente_esp
         assert status.cor_hex == cor_esp
+
+    def test_formatacao_percentual_pt_br_e_acentuacao_orcamento(self) -> None:
+        """Garante virgula decimal PT-BR e acentuacao correta em mensagens."""
+        assert formatar_percentual_pt_br(Decimal("53.63")) == "53,63%"
+        status_seguro = avaliar_orcamento_atual(5363, 10000)
+        assert "Orçamento seguro (53,63%)" in status_seguro.mensagem_curta
+
+        status_atencao = avaliar_orcamento_atual(8550, 10000)
+        assert "Atenção: 85,50%" in status_atencao.mensagem_curta
+
+        status_excedido = avaliar_orcamento_atual(11234, 10000)
+        assert "Orçamento excedido" in status_excedido.mensagem_curta
+        assert "(112,34%)" in status_excedido.mensagem_curta
 
     def test_rejeita_entradas_invalidas_e_float(self) -> None:
         """Rejeita valores negativos, float e bool em avaliar_orcamento_atual."""
