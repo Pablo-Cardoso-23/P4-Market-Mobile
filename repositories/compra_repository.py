@@ -81,6 +81,11 @@ def _mapear_sessao(linha: sqlite3.Row) -> SessaoCompra:
             if linha["estabelecimento"] is not None
             else None
         ),
+        ajuste_caixa_centavos=(
+            int(linha["ajuste_caixa_centavos"])
+            if linha["ajuste_caixa_centavos"] is not None
+            else 0
+        ),
     )
 
 
@@ -154,7 +159,8 @@ class CompraRepository:
                 total_gasto_centavos,
                 total_economizado_centavos,
                 status,
-                estabelecimento
+                estabelecimento,
+                ajuste_caixa_centavos
             FROM sessoes_compra
             WHERE id = ?;
             """,
@@ -222,7 +228,8 @@ class CompraRepository:
                     total_gasto_centavos,
                     total_economizado_centavos,
                     status,
-                    estabelecimento
+                    estabelecimento,
+                    ajuste_caixa_centavos
                 FROM sessoes_compra
                 WHERE status = ?
                 ORDER BY id DESC
@@ -503,12 +510,19 @@ class CompraRepository:
         sessao_id: int,
         salvar_no_historico: bool,
         estabelecimento: str | None = None,
+        ajuste_caixa_centavos: int = 0,
     ) -> SessaoCompra:
-        """Encerra uma sessao ativa definindo status SALVA ou DESCARTADA e data_fim."""
+        """Encerra uma sessao ativa aplicando ajuste de caixa, status e data_fim."""
         id_sessao = _validar_id_positivo(sessao_id, "sessao_id")
         if not isinstance(salvar_no_historico, bool):
             raise ValidacaoRepositorioError(
                 "O parametro 'salvar_no_historico' deve ser um booleano."
+            )
+        if isinstance(ajuste_caixa_centavos, bool) or not isinstance(
+            ajuste_caixa_centavos, int
+        ):
+            raise ValidacaoRepositorioError(
+                "O parametro 'ajuste_caixa_centavos' deve ser um inteiro."
             )
 
         try:
@@ -526,17 +540,42 @@ class CompraRepository:
         with obter_conexao(self._caminho_banco) as conexao:
             self._exigir_sessao_em_andamento(conexao, id_sessao)
             self._recalcular_totais_sessao(conexao, id_sessao)
+            sessao_recalculada = self._buscar_sessao_interna(conexao, id_sessao)
+
+            ajuste_efetivo = ajuste_caixa_centavos if salvar_no_historico else 0
+            subtotal_itens = sessao_recalculada.total_gasto_centavos
+            economia_itens = sessao_recalculada.total_economizado_centavos
+
+            total_final = subtotal_itens + ajuste_efetivo
+            if total_final < 0:
+                raise ValidacaoRepositorioError(
+                    "O ajuste de caixa nao pode tornar o total final negativo."
+                )
+
+            economia_final = economia_itens + (
+                abs(ajuste_efetivo) if ajuste_efetivo < 0 else 0
+            )
+
             if estabelecimento_norm is not None:
                 conexao.execute(
                     """
                     UPDATE sessoes_compra
-                    SET status = ?, data_fim = ?, estabelecimento = ?
+                    SET
+                        status = ?,
+                        data_fim = ?,
+                        estabelecimento = ?,
+                        ajuste_caixa_centavos = ?,
+                        total_gasto_centavos = ?,
+                        total_economizado_centavos = ?
                     WHERE id = ?;
                     """,
                     (
                         novo_status.value,
                         data_fim,
                         estabelecimento_norm,
+                        ajuste_efetivo,
+                        total_final,
+                        economia_final,
                         id_sessao,
                     ),
                 )
@@ -544,10 +583,22 @@ class CompraRepository:
                 conexao.execute(
                     """
                     UPDATE sessoes_compra
-                    SET status = ?, data_fim = ?
+                    SET
+                        status = ?,
+                        data_fim = ?,
+                        ajuste_caixa_centavos = ?,
+                        total_gasto_centavos = ?,
+                        total_economizado_centavos = ?
                     WHERE id = ?;
                     """,
-                    (novo_status.value, data_fim, id_sessao),
+                    (
+                        novo_status.value,
+                        data_fim,
+                        ajuste_efetivo,
+                        total_final,
+                        economia_final,
+                        id_sessao,
+                    ),
                 )
             return self._buscar_sessao_interna(conexao, id_sessao)
 
@@ -564,7 +615,8 @@ class CompraRepository:
                     total_gasto_centavos,
                     total_economizado_centavos,
                     status,
-                    estabelecimento
+                    estabelecimento,
+                    ajuste_caixa_centavos
                 FROM sessoes_compra
                 WHERE status = ?
                 ORDER BY data_fim DESC, id DESC;

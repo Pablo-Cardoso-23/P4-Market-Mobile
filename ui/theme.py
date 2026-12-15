@@ -1,8 +1,9 @@
-"""Design System Dark Mode futurista em Flet para o P4 Market."""
+"""Design System dinamico (Escuro e Claro) em Flet para o P4 Market."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, Final
 
 import flet as ft
@@ -17,6 +18,7 @@ from core.config import (
     STATUS_LIMITE,
     SUPERFICIE_CARD,
 )
+from models.configuracao import ModoTema
 
 # Tokens complementares de texto e elevacao para alto contraste em Dark Mode
 TEXTO_PRIMARIO: Final[str] = "#F5F0FF"
@@ -85,59 +87,192 @@ _MAPA_ICONES_GAMIFICACAO: Final[dict[str, ft.IconData]] = {
 }
 
 
-def obter_tema_flet() -> ft.Theme:
-    """Constroi o tema Dark Mode futurista baseado na paleta de core/config.py.
+@dataclass(frozen=True, slots=True)
+class PaletaTema:
+    """Tokens semanticos de cor para suportar tema escuro e tema claro."""
+
+    eh_escuro: bool
+    bg_principal: str
+    superficie_card: str
+    superficie_elevada: str
+    borda_sutil: str
+    roxo_primario: str
+    roxo_neon: str
+    roxo_suave_fundo: str
+    texto_principal: str
+    texto_secundario: str
+    texto_sobre_primaria: str
+    status_economia: str
+    status_alerta: str
+    status_limite: str
+    cor_neutra: str
+
+
+PALETA_ESCURA: Final[PaletaTema] = PaletaTema(
+    eh_escuro=True,
+    bg_principal=BG_PRINCIPAL,
+    superficie_card=SUPERFICIE_CARD,
+    superficie_elevada=SUPERFICIE_ELEVADA,
+    borda_sutil=BORDA_SUTIL,
+    roxo_primario=ROXO_PRIMARIO,
+    roxo_neon=ROXO_NEON,
+    roxo_suave_fundo="#2A1245",
+    texto_principal=TEXTO_PRIMARIO,
+    texto_secundario=TEXTO_SECUNDARIO,
+    texto_sobre_primaria=TEXTO_PRIMARIO,
+    status_economia=STATUS_ECONOMIA,
+    status_alerta=STATUS_ALERTA,
+    status_limite=STATUS_LIMITE,
+    cor_neutra=TEXTO_SECUNDARIO,
+)
+
+PALETA_CLARA: Final[PaletaTema] = PaletaTema(
+    eh_escuro=False,
+    bg_principal="#F6F3FA",
+    superficie_card="#FFFFFF",
+    superficie_elevada="#EDE7F6",
+    borda_sutil="#DDD2EE",
+    roxo_primario=ROXO_PRIMARIO,
+    roxo_neon="#7B1FA2",
+    roxo_suave_fundo="#EFE4FA",
+    texto_principal="#1A1026",
+    texto_secundario="#5B4B70",
+    texto_sobre_primaria="#FFFFFF",
+    status_economia="#00994D",
+    status_alerta="#C97A00",
+    status_limite="#D91B4C",
+    cor_neutra="#5B4B70",
+)
+
+_PALETA_ATIVA: list[PaletaTema] = [PALETA_ESCURA]
+
+
+def obter_paleta_ativa() -> PaletaTema:
+    """Retorna a paleta de cores atualmente ativa na aplicacao."""
+    return _PALETA_ATIVA[0]
+
+
+def definir_paleta_ativa(paleta: PaletaTema) -> None:
+    """Define a paleta ativa globalmente para componentes e modais."""
+    _PALETA_ATIVA[0] = paleta
+
+
+def resolver_paleta(modo: ModoTema, sistema_escuro: bool) -> PaletaTema:
+    """Resolve a paleta final a partir do ModoTema e do brilho do sistema.
+
+    Args:
+        modo: Preferencia de tema configurada pelo usuario.
+        sistema_escuro: True quando o sistema operacional esta em Dark Mode.
+
+    Returns:
+        Instancia de PALETA_ESCURA ou PALETA_CLARA.
+    """
+    if modo == ModoTema.ESCURO:
+        return PALETA_ESCURA
+    if modo == ModoTema.CLARO:
+        return PALETA_CLARA
+    return PALETA_ESCURA if sistema_escuro else PALETA_CLARA
+
+
+def resolver_theme_mode(modo: ModoTema) -> ft.ThemeMode:
+    """Converte ModoTema do dominio para ft.ThemeMode do Flet."""
+    if modo == ModoTema.ESCURO:
+        return ft.ThemeMode.DARK
+    if modo == ModoTema.CLARO:
+        return ft.ThemeMode.LIGHT
+    return ft.ThemeMode.SYSTEM
+
+
+def adaptar_cor_status(
+    cor_hex: str,
+    paleta: PaletaTema | None = None,
+) -> str:
+    """Adapta cores semanticas de dominio para contraste AA na paleta ativa."""
+    paleta_efetiva = paleta if paleta is not None else obter_paleta_ativa()
+    if paleta_efetiva.eh_escuro:
+        return cor_hex
+
+    mapa_claro: dict[str, str] = {
+        STATUS_ECONOMIA.upper(): paleta_efetiva.status_economia,
+        STATUS_ALERTA.upper(): paleta_efetiva.status_alerta,
+        STATUS_LIMITE.upper(): paleta_efetiva.status_limite,
+        ROXO_NEON.upper(): paleta_efetiva.roxo_neon,
+        TEXTO_SECUNDARIO.upper(): paleta_efetiva.texto_secundario,
+    }
+    return mapa_claro.get(cor_hex.upper(), cor_hex)
+
+
+def _resolver_paleta_arg(paleta: PaletaTema | None) -> PaletaTema:
+    """Retorna a paleta explicita ou a paleta ativa no momento."""
+    return paleta if paleta is not None else obter_paleta_ativa()
+
+
+def obter_tema_flet(paleta: PaletaTema = PALETA_ESCURA) -> ft.Theme:
+    """Constroi o ft.Theme alinhado a PaletaTema informada.
+
+    Args:
+        paleta: PaletaTema (escura ou clara) para configurar cores do Material 3.
 
     Returns:
         Instancia de ft.Theme configurada para aplicacao na Page do Flet.
     """
     return ft.Theme(
-        color_scheme_seed=ROXO_NEON,
+        color_scheme_seed=paleta.roxo_neon,
         use_material3=True,
-        scaffold_bgcolor=BG_PRINCIPAL,
-        card_bgcolor=SUPERFICIE_CARD,
-        divider_color=BORDA_SUTIL,
+        scaffold_bgcolor=paleta.bg_principal,
+        card_bgcolor=paleta.superficie_card,
+        divider_color=paleta.borda_sutil,
         color_scheme=ft.ColorScheme(
-            primary=ROXO_NEON,
-            on_primary=TEXTO_PRIMARIO,
-            secondary=ROXO_PRIMARIO,
-            on_secondary=TEXTO_PRIMARIO,
-            surface=SUPERFICIE_CARD,
-            on_surface=TEXTO_PRIMARIO,
-            on_surface_variant=TEXTO_SECUNDARIO,
-            outline=BORDA_SUTIL,
-            error=STATUS_LIMITE,
-            on_error=TEXTO_PRIMARIO,
+            primary=paleta.roxo_neon,
+            on_primary=paleta.texto_sobre_primaria,
+            secondary=paleta.roxo_primario,
+            on_secondary=paleta.texto_sobre_primaria,
+            secondary_container=paleta.roxo_suave_fundo,
+            on_secondary_container=paleta.texto_principal,
+            surface=paleta.superficie_card,
+            on_surface=paleta.texto_principal,
+            on_surface_variant=paleta.texto_secundario,
+            outline=paleta.borda_sutil,
+            error=paleta.status_limite,
+            on_error=paleta.texto_sobre_primaria,
         ),
     )
 
 
-def gradiente_primario() -> ft.LinearGradient:
-    """Retorna o degrade roxo neon padrao da marca (#520075 -> #9D00FF).
+def gradiente_primario(paleta: PaletaTema | None = None) -> ft.LinearGradient:
+    """Retorna o degrade roxo neon padrao da marca (#520075 -> destaque).
 
     Returns:
         Instancia de ft.LinearGradient em diagonal para botoes e cabecalhos.
     """
+    paleta_efetiva = _resolver_paleta_arg(paleta)
     return ft.LinearGradient(
         begin=ft.Alignment.TOP_LEFT,
         end=ft.Alignment.BOTTOM_RIGHT,
-        colors=[ROXO_PRIMARIO, ROXO_NEON],
+        colors=[paleta_efetiva.roxo_primario, paleta_efetiva.roxo_neon],
     )
 
 
-def obter_decoracao_card(borda_cor: str | None = None) -> dict[str, Any]:
-    """Retorna dicionario de propriedades padronizadas para cards Dark Mode.
+def obter_decoracao_card(
+    borda_cor: str | None = None,
+    paleta: PaletaTema | None = None,
+) -> dict[str, Any]:
+    """Retorna dicionario de propriedades padronizadas para cards do tema.
 
     Args:
         borda_cor: Cor hexadecimal opcional para destacar a borda do card.
-            Quando omitida, utiliza BORDA_SUTIL.
+            Quando omitida, utiliza paleta.borda_sutil.
+        paleta: Paleta opcional. Se omitida, usa a paleta ativa.
 
     Returns:
         Dicionario de argumentos nomeados compativeis com ft.Container.
     """
-    cor_borda_efetiva = borda_cor if borda_cor is not None else BORDA_SUTIL
+    paleta_efetiva = _resolver_paleta_arg(paleta)
+    cor_borda_efetiva = (
+        borda_cor if borda_cor is not None else paleta_efetiva.borda_sutil
+    )
     return {
-        "bgcolor": SUPERFICIE_CARD,
+        "bgcolor": paleta_efetiva.superficie_card,
         "border": ft.Border.all(1, cor_borda_efetiva),
         "border_radius": ft.BorderRadius.all(RAIO_CARD),
         "padding": ft.Padding.all(ESPACAMENTO_MD),
@@ -149,19 +284,21 @@ def criar_card(
     borda_cor: str | None = None,
     padding: ft.Padding | int | None = None,
     on_click: Callable[..., Any] | None = None,
+    paleta: PaletaTema | None = None,
 ) -> ft.Container:
     """Cria um ft.Container padronizado com cantos arredondados e borda sutil.
 
     Args:
         conteudo: Controle Flet interno exibido no card.
-        borda_cor: Cor opcional da borda (padrao BORDA_SUTIL).
+        borda_cor: Cor opcional da borda (padrao paleta.borda_sutil).
         padding: Espacamento interno customizado em ft.Padding ou inteiro.
         on_click: Callback opcional para tornar o card clicavel.
+        paleta: Paleta opcional. Se omitida, usa a paleta ativa.
 
     Returns:
         Instancia de ft.Container estilizada pelo Design System.
     """
-    decoracao = obter_decoracao_card(borda_cor=borda_cor)
+    decoracao = obter_decoracao_card(borda_cor=borda_cor, paleta=paleta)
     if padding is not None:
         decoracao["padding"] = (
             ft.Padding.all(padding) if isinstance(padding, int) else padding
@@ -174,10 +311,11 @@ def criar_card(
 
 
 def obter_borda_campo_texto(
-    cor_padrao: str = BORDA_SUTIL,
-    cor_foco: str = ROXO_NEON,
-    cor_erro: str = STATUS_LIMITE,
+    cor_padrao: str | None = None,
+    cor_foco: str | None = None,
+    cor_erro: str | None = None,
     raio: int = RAIO_CAMPO,
+    paleta: PaletaTema | None = None,
 ) -> dict[ft.ControlState, ft.InputBorder]:
     """Retorna mapa de bordas por estado para ft.TextField no Flet 1.1.4.
 
@@ -186,24 +324,35 @@ def obter_borda_campo_texto(
         cor_foco: Cor hexadecimal da borda quando o campo esta focado.
         cor_erro: Cor hexadecimal da borda quando ha erro de validacao.
         raio: Raio de arredondamento dos cantos da borda em pixels.
+        paleta: Paleta opcional. Se omitida, usa a paleta ativa.
 
     Returns:
         Dicionario mapeando ControlState (DEFAULT, FOCUSED, ERROR) para
         OutlineInputBorder compativel com ft.TextField(border=...).
     """
+    paleta_efetiva = _resolver_paleta_arg(paleta)
+    cor_padrao_efetiva = (
+        cor_padrao if cor_padrao is not None else paleta_efetiva.borda_sutil
+    )
+    cor_foco_efetiva = (
+        cor_foco if cor_foco is not None else paleta_efetiva.roxo_neon
+    )
+    cor_erro_efetiva = (
+        cor_erro if cor_erro is not None else paleta_efetiva.status_limite
+    )
     raio_borda = ft.BorderRadius.all(raio)
     return {
         ft.ControlState.DEFAULT: ft.OutlineInputBorder(
             border_radius=raio_borda,
-            side=ft.BorderSide(width=1, color=cor_padrao),
+            side=ft.BorderSide(width=1, color=cor_padrao_efetiva),
         ),
         ft.ControlState.FOCUSED: ft.OutlineInputBorder(
             border_radius=raio_borda,
-            side=ft.BorderSide(width=1.5, color=cor_foco),
+            side=ft.BorderSide(width=1.5, color=cor_foco_efetiva),
         ),
         ft.ControlState.ERROR: ft.OutlineInputBorder(
             border_radius=raio_borda,
-            side=ft.BorderSide(width=1.5, color=cor_erro),
+            side=ft.BorderSide(width=1.5, color=cor_erro_efetiva),
         ),
     }
 
@@ -237,6 +386,9 @@ __all__ = [
     "ESTILO_TITULO_SECAO",
     "ESTILO_TITULO_TELA",
     "ESTILO_VALOR_DESTAQUE",
+    "PALETA_CLARA",
+    "PALETA_ESCURA",
+    "PaletaTema",
     "RAIO_BOTAO",
     "RAIO_CAMPO",
     "RAIO_CARD",
@@ -257,10 +409,15 @@ __all__ = [
     "TEXTO_PRIMARIO",
     "TEXTO_SECUNDARIO",
     "TEXTO_TERCIARIO",
+    "adaptar_cor_status",
     "criar_card",
+    "definir_paleta_ativa",
     "gradiente_primario",
     "mapear_icone_gamificacao",
     "obter_borda_campo_texto",
     "obter_decoracao_card",
+    "obter_paleta_ativa",
     "obter_tema_flet",
+    "resolver_paleta",
+    "resolver_theme_mode",
 ]

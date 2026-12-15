@@ -102,6 +102,7 @@ class SessaoCompra:
     data_fim: str | None = None
     id: int | None = None
     estabelecimento: str | None = None
+    ajuste_caixa_centavos: int = 0
 
     def __post_init__(self) -> None:
         """Executa validacoes de integridade nos campos da sessao."""
@@ -149,6 +150,10 @@ class SessaoCompra:
 
         estabelecimento_norm = normalizar_estabelecimento(self.estabelecimento)
         object.__setattr__(self, "estabelecimento", estabelecimento_norm)
+
+        _validar_inteiro_sessao(
+            self.ajuste_caixa_centavos, "ajuste_caixa_centavos"
+        )
 
     @property
     def total_bruto_centavos(self) -> int:

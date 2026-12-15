@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from enum import StrEnum
 from typing import Final
 
 from models.item import (
@@ -48,6 +50,32 @@ class QuantidadeInvalidaError(ErroCalculoFinanceiro):
 
 class PesoInvalidoError(ErroCalculoFinanceiro):
     """Excecao lancada quando o peso em gramas ou unidade do item e invalido."""
+
+
+class AjusteFechamentoInvalidoError(ErroCalculoFinanceiro):
+    """Excecao lancada quando os parametros de ajuste de fechamento sao invalidos."""
+
+
+class TipoAjusteFechamento(StrEnum):
+    """Modalidades de conciliacao de caixa ao finalizar uma compra."""
+
+    NENHUM = "nenhum"
+    CONFERIR_CAIXA = "conferir_caixa"
+    DESCONTO_VALOR = "desconto_valor"
+    DESCONTO_PERCENTUAL = "desconto_percentual"
+    ACRESCIMO_VALOR = "acrescimo_valor"
+
+
+@dataclass(frozen=True, slots=True)
+class ResultadoAjusteFechamento:
+    """Resultado imutavel do calculo de ajuste de fechamento em centavos."""
+
+    subtotal_itens_centavos: int
+    economia_itens_centavos: int
+    ajuste_caixa_centavos: int
+    total_final_centavos: int
+    economia_total_centavos: int
+    descricao_diferenca: str
 
 
 class PromocaoInvalidaError(ErroCalculoFinanceiro, ErroParametroPromocao):
@@ -436,13 +464,158 @@ def calcular_item(
     )
 
 
+def _validar_centavos_ajuste(valor: object, nome_campo: str) -> int:
+    """Garante inteiro nao negativo (rejeitando bool e float) para ajuste."""
+    if isinstance(valor, bool) or not isinstance(valor, int):
+        raise AjusteFechamentoInvalidoError(
+            f"O campo '{nome_campo}' deve ser um numero inteiro em centavos."
+        )
+    if valor < 0:
+        raise AjusteFechamentoInvalidoError(
+            f"O campo '{nome_campo}' nao pode ser negativo."
+        )
+    return valor
+
+
+def calcular_ajuste_fechamento(
+    subtotal_itens_centavos: int,
+    economia_itens_centavos: int,
+    tipo_ajuste: TipoAjusteFechamento,
+    valor_centavos: int | None = None,
+    percentual: Decimal | None = None,
+) -> ResultadoAjusteFechamento:
+    """Calcula a conciliacao de fechamento entre o total do app e o valor no caixa.
+
+    Args:
+        subtotal_itens_centavos: Soma dos subtotais dos itens do carrinho em centavos.
+        economia_itens_centavos: Soma das economias promocionais dos itens em centavos.
+        tipo_ajuste: Modalidade de ajuste escolhida no fechamento.
+        valor_centavos: Valor em centavos (total no caixa, desconto ou acrescimo).
+        percentual: Percentual Decimal (0 a 100) para DESCONTO_PERCENTUAL.
+
+    Returns:
+        Instancia imutavel de ResultadoAjusteFechamento.
+    """
+    subtotal = _validar_centavos_ajuste(
+        subtotal_itens_centavos, "subtotal_itens_centavos"
+    )
+    economia_itens = _validar_centavos_ajuste(
+        economia_itens_centavos, "economia_itens_centavos"
+    )
+
+    if isinstance(tipo_ajuste, TipoAjusteFechamento):
+        modalidade = tipo_ajuste
+    elif isinstance(tipo_ajuste, str):
+        try:
+            modalidade = TipoAjusteFechamento(tipo_ajuste.strip().lower())
+        except ValueError as erro:
+            raise AjusteFechamentoInvalidoError(
+                f"Tipo de ajuste de fechamento invalido: '{tipo_ajuste}'."
+            ) from erro
+    else:
+        raise AjusteFechamentoInvalidoError(
+            "O tipo de ajuste deve ser uma instancia de TipoAjusteFechamento."
+        )
+
+    ajuste = 0
+    descricao = "Sem ajuste"
+
+    if modalidade == TipoAjusteFechamento.NENHUM:
+        ajuste = 0
+        descricao = "Sem ajuste"
+    elif modalidade == TipoAjusteFechamento.CONFERIR_CAIXA:
+        if valor_centavos is None:
+            raise AjusteFechamentoInvalidoError(
+                "Informe o valor cobrado no caixa para conferir a diferenca."
+            )
+        valor_caixa = _validar_centavos_ajuste(valor_centavos, "valor_centavos")
+        ajuste = valor_caixa - subtotal
+        if ajuste < 0:
+            descricao = f"Desconto no caixa de {formatar_brl(abs(ajuste))}"
+        elif ajuste > 0:
+            descricao = f"Acréscimo no caixa de {formatar_brl(ajuste)}"
+        else:
+            descricao = "Valor exato sem diferença"
+    elif modalidade == TipoAjusteFechamento.DESCONTO_VALOR:
+        if valor_centavos is None:
+            raise AjusteFechamentoInvalidoError(
+                "Informe o valor do desconto em reais."
+            )
+        desconto = _validar_centavos_ajuste(valor_centavos, "valor_centavos")
+        if desconto > subtotal:
+            raise AjusteFechamentoInvalidoError(
+                "O desconto nao pode ser maior que o subtotal da compra."
+            )
+        ajuste = -desconto
+        descricao = (
+            f"Desconto no caixa de {formatar_brl(desconto)}"
+            if desconto > 0
+            else "Sem ajuste"
+        )
+    elif modalidade == TipoAjusteFechamento.DESCONTO_PERCENTUAL:
+        if percentual is None:
+            raise AjusteFechamentoInvalidoError(
+                "Informe o percentual de desconto."
+            )
+        if isinstance(percentual, bool) or not isinstance(percentual, Decimal):
+            raise AjusteFechamentoInvalidoError(
+                "O percentual de desconto deve ser informado como Decimal."
+            )
+        if not percentual.is_finite() or percentual < _ZERO or percentual > _CEM:
+            raise AjusteFechamentoInvalidoError(
+                "O percentual de desconto deve estar entre 0% e 100%."
+            )
+        desconto_dec = (Decimal(subtotal) * percentual / _CEM).quantize(
+            _UNIDADE_INTEIRA, rounding=ROUND_HALF_UP
+        )
+        desconto = int(desconto_dec)
+        ajuste = -desconto
+        descricao = (
+            f"Desconto no caixa de {formatar_brl(desconto)}"
+            if desconto > 0
+            else "Sem ajuste"
+        )
+    elif modalidade == TipoAjusteFechamento.ACRESCIMO_VALOR:
+        if valor_centavos is None:
+            raise AjusteFechamentoInvalidoError(
+                "Informe o valor do acrescimo em reais."
+            )
+        acrescimo = _validar_centavos_ajuste(valor_centavos, "valor_centavos")
+        ajuste = acrescimo
+        descricao = (
+            f"Acréscimo no caixa de {formatar_brl(acrescimo)}"
+            if acrescimo > 0
+            else "Sem ajuste"
+        )
+
+    total_final = subtotal + ajuste
+    if total_final < 0:
+        raise AjusteFechamentoInvalidoError(
+            "O total final apos ajuste nao pode ser negativo."
+        )
+
+    economia_total = economia_itens + (abs(ajuste) if ajuste < 0 else 0)
+    return ResultadoAjusteFechamento(
+        subtotal_itens_centavos=subtotal,
+        economia_itens_centavos=economia_itens,
+        ajuste_caixa_centavos=ajuste,
+        total_final_centavos=total_final,
+        economia_total_centavos=economia_total,
+        descricao_diferenca=descricao,
+    )
+
+
 __all__ = [
+    "AjusteFechamentoInvalidoError",
     "ErroCalculoFinanceiro",
     "PesoInvalidoError",
     "PrecoInvalidoError",
     "PromocaoInvalidaError",
     "QuantidadeInvalidaError",
+    "ResultadoAjusteFechamento",
+    "TipoAjusteFechamento",
     "ValorMonetarioInvalidoError",
+    "calcular_ajuste_fechamento",
     "calcular_item",
     "centavos_para_reais",
     "converter_entrada_peso_para_gramas",

@@ -15,23 +15,19 @@ from services.gamificacao import FeedbackGamificacao
 from ui.components.card_item import formatar_rotulo_promocao
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
-    BORDA_SUTIL,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
+    PaletaTema,
     RAIO_BOTAO,
     RAIO_CARD,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_ECONOMIA,
-    SUPERFICIE_CARD,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
     TAMANHO_TITULO_SECAO,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
+    adaptar_cor_status,
     mapear_icone_gamificacao,
+    obter_paleta_ativa,
 )
 
 
@@ -69,24 +65,26 @@ def _copiar_texto_clipboard(pagina: ft.Page | None, texto: str) -> None:
 def _linha_detalhe(
     rotulo: str,
     valor: str,
-    cor_valor: str = TEXTO_PRIMARIO,
+    paleta: PaletaTema,
+    cor_valor: str | None = None,
 ) -> ft.Row:
     """Constroi uma linha rotulo-valor para o cabecalho do modal."""
+    cor_efetiva = cor_valor if cor_valor is not None else paleta.texto_principal
     return ft.Row(
         controls=[
-            ft.Text(rotulo, size=TAMANHO_CORPO - 1, color=TEXTO_SECUNDARIO),
+            ft.Text(rotulo, size=TAMANHO_CORPO - 1, color=paleta.texto_secundario),
             ft.Text(
                 valor,
                 size=TAMANHO_CORPO - 1,
                 weight=ft.FontWeight.BOLD,
-                color=cor_valor,
+                color=cor_efetiva,
             ),
         ],
         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
     )
 
 
-def _linha_item_comprado(item: ItemCompra) -> ft.Container:
+def _linha_item_comprado(item: ItemCompra, paleta: PaletaTema) -> ft.Container:
     """Constroi card compacto somente leitura para um item do historico."""
     rotulo_promo = formatar_rotulo_promocao(item)
     if (
@@ -109,7 +107,7 @@ def _linha_item_comprado(item: ItemCompra) -> ft.Container:
             formatar_brl(item.subtotal_centavos),
             size=TAMANHO_CORPO,
             weight=ft.FontWeight.BOLD,
-            color=TEXTO_PRIMARIO,
+            color=paleta.texto_principal,
         )
     ]
     if item.economia_centavos > 0:
@@ -118,7 +116,7 @@ def _linha_item_comprado(item: ItemCompra) -> ft.Container:
                 f"-{formatar_brl(item.economia_centavos)}",
                 size=TAMANHO_LEGENDA - 1,
                 weight=ft.FontWeight.W_600,
-                color=STATUS_ECONOMIA,
+                color=paleta.status_economia,
             )
         )
 
@@ -131,14 +129,14 @@ def _linha_item_comprado(item: ItemCompra) -> ft.Container:
                             item.nome,
                             size=TAMANHO_CORPO,
                             weight=ft.FontWeight.W_600,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                             max_lines=2,
                             overflow=ft.TextOverflow.ELLIPSIS,
                         ),
                         ft.Text(
                             subtitulo,
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                     ],
                     spacing=2,
@@ -154,8 +152,8 @@ def _linha_item_comprado(item: ItemCompra) -> ft.Container:
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             spacing=ESPACAMENTO_SM,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.symmetric(horizontal=12, vertical=10),
     )
@@ -178,6 +176,7 @@ def criar_dialogo_detalhe_compra(
     Returns:
         Instancia de ft.AlertDialog pronta para page.show_dialog.
     """
+    paleta = obter_paleta_ativa()
     data_ref = sessao.data_fim or sessao.data_inicio
     data_formatada = formatar_data_hora_br(data_ref)
     limite_texto = (
@@ -186,25 +185,51 @@ def criar_dialogo_detalhe_compra(
         else "Sem limite definido"
     )
 
-    linhas_resumo: list[ft.Control] = [_linha_detalhe("Data", data_formatada)]
+    linhas_resumo: list[ft.Control] = [_linha_detalhe("Data", data_formatada, paleta)]
     if sessao.estabelecimento:
         linhas_resumo.append(
-            _linha_detalhe("Estabelecimento", sessao.estabelecimento)
+            _linha_detalhe("Estabelecimento", sessao.estabelecimento, paleta)
         )
     linhas_resumo.extend(
         [
-            _linha_detalhe("Limite definido", limite_texto),
+            _linha_detalhe("Limite definido", limite_texto, paleta),
             _linha_detalhe(
                 "Total gasto",
                 formatar_brl(sessao.total_gasto_centavos),
+                paleta,
+            ),
+            *(
+                [
+                    _linha_detalhe(
+                        (
+                            "Desconto no caixa"
+                            if sessao.ajuste_caixa_centavos < 0
+                            else "Acréscimo no caixa"
+                        ),
+                        (
+                            f"-{formatar_brl(abs(sessao.ajuste_caixa_centavos))}"
+                            if sessao.ajuste_caixa_centavos < 0
+                            else f"+{formatar_brl(sessao.ajuste_caixa_centavos)}"
+                        ),
+                        paleta,
+                        cor_valor=(
+                            paleta.status_economia
+                            if sessao.ajuste_caixa_centavos < 0
+                            else paleta.status_alerta
+                        ),
+                    )
+                ]
+                if sessao.ajuste_caixa_centavos != 0
+                else []
             ),
             _linha_detalhe(
                 "Economia em promoções",
                 formatar_brl(sessao.total_economizado_centavos),
+                paleta,
                 cor_valor=(
-                    STATUS_ECONOMIA
+                    paleta.status_economia
                     if sessao.total_economizado_centavos > 0
-                    else TEXTO_SECUNDARIO
+                    else paleta.texto_secundario
                 ),
             ),
         ]
@@ -216,19 +241,20 @@ def criar_dialogo_detalhe_compra(
             spacing=6,
             tight=True,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(12),
     )
 
+    cor_feedback = adaptar_cor_status(feedback.cor_hex, paleta)
     bloco_gamificacao = ft.Container(
         content=ft.Row(
             controls=[
                 ft.Icon(
                     mapear_icone_gamificacao(feedback.icone_chave),
                     size=26,
-                    color=feedback.cor_hex,
+                    color=cor_feedback,
                 ),
                 ft.Column(
                     controls=[
@@ -236,12 +262,12 @@ def criar_dialogo_detalhe_compra(
                             feedback.selo,
                             size=TAMANHO_LEGENDA,
                             weight=ft.FontWeight.BOLD,
-                            color=feedback.cor_hex,
+                            color=cor_feedback,
                         ),
                         ft.Text(
                             feedback.mensagem,
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                     ],
                     spacing=2,
@@ -251,34 +277,34 @@ def criar_dialogo_detalhe_compra(
             spacing=ESPACAMENTO_SM,
             vertical_alignment=ft.CrossAxisAlignment.START,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, feedback.cor_hex),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, cor_feedback),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(12),
     )
 
     controles_itens: list[ft.Control]
     if itens:
-        controles_itens = [_linha_item_comprado(item) for item in itens]
+        controles_itens = [_linha_item_comprado(item, paleta) for item in itens]
     else:
         controles_itens = [
             ft.Text(
                 "Nenhum item registrado nesta compra.",
                 size=TAMANHO_CORPO - 1,
-                color=TEXTO_SECUNDARIO,
+                color=paleta.texto_secundario,
             )
         ]
 
     icone_copiar = ft.Icon(
         ft.Icons.CONTENT_COPY_ROUNDED,
         size=18,
-        color=ROXO_NEON,
+        color=paleta.roxo_neon,
     )
     texto_copiar = ft.Text(
         "Copiar resumo",
         size=TAMANHO_CORPO,
         weight=ft.FontWeight.W_600,
-        color=TEXTO_PRIMARIO,
+        color=paleta.texto_principal,
     )
     botao_copiar = ft.Container(
         content=ft.Row(
@@ -288,8 +314,8 @@ def criar_dialogo_detalhe_compra(
         ),
         data="botao_copiar_resumo",
         height=ALTURA_ALVO_TOQUE_MINIMA,
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, ROXO_NEON),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.roxo_neon),
         border_radius=ft.BorderRadius.all(RAIO_BOTAO),
         padding=ft.Padding.symmetric(horizontal=ESPACAMENTO_MD),
         alignment=ft.Alignment.CENTER,
@@ -301,10 +327,10 @@ def criar_dialogo_detalhe_compra(
         _copiar_texto_clipboard(pagina, resumo)
 
         icone_copiar.name = ft.Icons.CHECK_ROUNDED
-        icone_copiar.color = STATUS_ECONOMIA
+        icone_copiar.color = paleta.status_economia
         texto_copiar.value = "Resumo copiado"
-        texto_copiar.color = STATUS_ECONOMIA
-        botao_copiar.border = ft.Border.all(1, STATUS_ECONOMIA)
+        texto_copiar.color = paleta.status_economia
+        botao_copiar.border = ft.Border.all(1, paleta.status_economia)
         if pagina is not None:
             botao_copiar.update()
 
@@ -314,19 +340,22 @@ def criar_dialogo_detalhe_compra(
         content="Fechar",
         height=ALTURA_ALVO_TOQUE_MINIMA,
         on_click=lambda _e: on_fechar(),
-        style=ft.ButtonStyle(bgcolor=ROXO_NEON, color=TEXTO_PRIMARIO),
+        style=ft.ButtonStyle(
+            bgcolor=paleta.roxo_neon,
+            color=paleta.texto_sobre_primaria,
+        ),
     )
 
     return ft.AlertDialog(
         modal=False,
         scrollable=True,
-        bgcolor=SUPERFICIE_CARD,
+        bgcolor=paleta.superficie_card,
         shape=ft.RoundedRectangleBorder(radius=RAIO_CARD),
         title=ft.Text(
             "Detalhes da compra",
             size=TAMANHO_TITULO_SECAO,
             weight=ft.FontWeight.BOLD,
-            color=TEXTO_PRIMARIO,
+            color=paleta.texto_principal,
         ),
         content=ft.Column(
             controls=[
@@ -336,7 +365,7 @@ def criar_dialogo_detalhe_compra(
                     f"Itens comprados ({len(itens)})",
                     size=TAMANHO_SUBTITULO,
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRIMARIO,
+                    color=paleta.texto_principal,
                 ),
                 *controles_itens,
             ],

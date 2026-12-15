@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,27 +27,22 @@ from ui.components.modal_detalhe_compra import (
 )
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
-    BG_PRINCIPAL,
-    BORDA_SUTIL,
     ESPACAMENTO_LG,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
+    PaletaTema,
     RAIO_CARD,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_ECONOMIA,
-    SUPERFICIE_CARD,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
     TAMANHO_TITULO_SECAO,
     TAMANHO_TITULO_TELA,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
+    adaptar_cor_status,
     gradiente_primario,
     mapear_icone_gamificacao,
     obter_decoracao_card,
+    obter_paleta_ativa,
 )
 
 
@@ -111,16 +107,18 @@ def _criar_card_kpi(
     titulo: str,
     valor: str,
     subtitulo: str,
-    cor_valor: str = TEXTO_PRIMARIO,
+    paleta: PaletaTema,
+    cor_valor: str | None = None,
 ) -> ft.Container:
     """Constroi um card de KPI padronizado para a grade 2x2 do Dashboard."""
+    cor_efetiva = cor_valor if cor_valor is not None else paleta.texto_principal
     return ft.Container(
         content=ft.Column(
             controls=[
                 ft.Text(
                     titulo,
                     size=TAMANHO_LEGENDA,
-                    color=TEXTO_SECUNDARIO,
+                    color=paleta.texto_secundario,
                     max_lines=1,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 ),
@@ -128,14 +126,14 @@ def _criar_card_kpi(
                     valor,
                     size=TAMANHO_TITULO_SECAO + 1,
                     weight=ft.FontWeight.BOLD,
-                    color=cor_valor,
+                    color=cor_efetiva,
                     max_lines=1,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 ),
                 ft.Text(
                     subtitulo,
                     size=TAMANHO_LEGENDA - 1,
-                    color=TEXTO_SECUNDARIO,
+                    color=paleta.texto_secundario,
                     max_lines=1,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 ),
@@ -144,29 +142,40 @@ def _criar_card_kpi(
             tight=True,
         ),
         expand=True,
-        **obter_decoracao_card(),
+        **obter_decoracao_card(paleta=paleta),
     )
 
 
 class DashboardView(ft.Column):
     """View completa do Dashboard Analitico com filtros, KPIs, grafico e historico."""
 
-    def __init__(self, repository: CompraRepository) -> None:
+    def __init__(
+        self,
+        repository: CompraRepository,
+        on_abrir_configuracoes: Callable[[], None] | None = None,
+    ) -> None:
         """Inicializa o Dashboard carregando as sessoes salvas do SQLite.
 
         Args:
             repository: Instancia de CompraRepository para leitura do historico.
+            on_abrir_configuracoes: Callback opcional acionado ao tocar no
+                botao de configuracoes no cabecalho.
         """
         super().__init__(expand=True, spacing=0)
         self._repository: CompraRepository = repository
+        self._on_abrir_configuracoes: Callable[[], None] | None = (
+            on_abrir_configuracoes
+        )
         self._periodo_dias: int | None = None
         self._sessoes_todas: list[SessaoCompra] = []
         self._sessoes_filtradas: list[SessaoCompra] = []
 
+        paleta = obter_paleta_ativa()
+
         self._texto_subtitulo = ft.Text(
-            "Visao geral das suas compras salvas",
+            "Visão geral das suas compras salvas",
             size=TAMANHO_LEGENDA,
-            color=TEXTO_SECUNDARIO,
+            color=paleta.texto_secundario,
         )
         self._linha_filtros = ft.Row(spacing=ESPACAMENTO_SM)
         self._lista_conteudo = ft.ListView(
@@ -180,40 +189,66 @@ class DashboardView(ft.Column):
             ),
         )
 
+        self._icone_exportar_csv = ft.IconButton(
+            icon=ft.Icons.DOWNLOAD_ROUNDED,
+            icon_color=paleta.roxo_neon,
+            tooltip="Exportar backup CSV",
+            width=ALTURA_ALVO_TOQUE_MINIMA,
+            height=ALTURA_ALVO_TOQUE_MINIMA,
+            on_click=self._ao_clicar_exportar_csv,
+        )
         self._botao_exportar_csv = ft.Container(
-            content=ft.IconButton(
-                icon=ft.Icons.DOWNLOAD_ROUNDED,
-                icon_color=ROXO_NEON,
-                tooltip="Exportar backup CSV",
-                width=ALTURA_ALVO_TOQUE_MINIMA,
-                height=ALTURA_ALVO_TOQUE_MINIMA,
-                on_click=self._ao_clicar_exportar_csv,
-            ),
-            bgcolor=SUPERFICIE_CARD,
-            border=ft.Border.all(1, BORDA_SUTIL),
+            content=self._icone_exportar_csv,
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
             border_radius=ft.BorderRadius.all(RAIO_CHIP),
             data="botao_exportar_csv",
         )
 
-        cabecalho = ft.Container(
+        self._icone_configuracoes = ft.IconButton(
+            icon=ft.Icons.SETTINGS_ROUNDED,
+            icon_color=paleta.texto_secundario,
+            tooltip="Configurações",
+            width=ALTURA_ALVO_TOQUE_MINIMA,
+            height=ALTURA_ALVO_TOQUE_MINIMA,
+            on_click=self._ao_clicar_configuracoes,
+        )
+        self._botao_configuracoes = ft.Container(
+            content=self._icone_configuracoes,
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
+            border_radius=ft.BorderRadius.all(RAIO_CHIP),
+            data="botao_configuracoes_dashboard",
+        )
+
+        self._titulo_tela = ft.Text(
+            "Dashboard Analítico",
+            size=TAMANHO_TITULO_TELA,
+            weight=ft.FontWeight.BOLD,
+            color=paleta.texto_principal,
+        )
+
+        self._cabecalho = ft.Container(
             content=ft.Column(
                 controls=[
                     ft.Row(
                         controls=[
                             ft.Column(
                                 controls=[
-                                    ft.Text(
-                                        "Dashboard Analítico",
-                                        size=TAMANHO_TITULO_TELA,
-                                        weight=ft.FontWeight.BOLD,
-                                        color=TEXTO_PRIMARIO,
-                                    ),
+                                    self._titulo_tela,
                                     self._texto_subtitulo,
                                 ],
                                 spacing=2,
                                 expand=True,
                             ),
-                            self._botao_exportar_csv,
+                            ft.Row(
+                                controls=[
+                                    self._botao_exportar_csv,
+                                    self._botao_configuracoes,
+                                ],
+                                spacing=ESPACAMENTO_SM,
+                                tight=True,
+                            ),
                         ],
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -229,11 +264,16 @@ class DashboardView(ft.Column):
                 top=ESPACAMENTO_MD,
                 bottom=ESPACAMENTO_SM,
             ),
-            bgcolor=BG_PRINCIPAL,
+            bgcolor=paleta.bg_principal,
         )
 
-        self.controls = [cabecalho, self._lista_conteudo]
+        self.controls = [self._cabecalho, self._lista_conteudo]
         self.recarregar(atualizar_tela=False)
+
+    def _ao_clicar_configuracoes(self, _evento: ft.ControlEvent) -> None:
+        """Aciona callback externo para abrir o modal de configuracoes."""
+        if self._on_abrir_configuracoes is not None:
+            self._on_abrir_configuracoes()
 
     @property
     def periodo_dias(self) -> int | None:
@@ -286,6 +326,7 @@ class DashboardView(ft.Column):
         Returns:
             Caminho do arquivo gerado, ou None caso nao existam compras salvas.
         """
+        paleta = obter_paleta_ativa()
         sessoes_salvas = self._repository.listar_sessoes_salvas()
         pagina = self._obter_pagina()
 
@@ -295,9 +336,9 @@ class DashboardView(ft.Column):
                     ft.SnackBar(
                         content=ft.Text(
                             "Nenhuma compra salva para exportar.",
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
-                        bgcolor=SUPERFICIE_ELEVADA,
+                        bgcolor=paleta.superficie_elevada,
                     )
                 )
             return None
@@ -321,9 +362,9 @@ class DashboardView(ft.Column):
                     ft.SnackBar(
                         content=ft.Text(
                             f"Falha ao exportar backup CSV: {erro}",
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
-                        bgcolor=SUPERFICIE_ELEVADA,
+                        bgcolor=paleta.superficie_elevada,
                     )
                 )
             return None
@@ -331,20 +372,20 @@ class DashboardView(ft.Column):
         if pagina is not None:
             dialogo_confirmacao = ft.AlertDialog(
                 modal=False,
-                bgcolor=SUPERFICIE_CARD,
+                bgcolor=paleta.superficie_card,
                 shape=ft.RoundedRectangleBorder(radius=RAIO_CARD),
                 title=ft.Row(
                     controls=[
                         ft.Icon(
                             ft.Icons.CHECK_ROUNDED,
-                            color=STATUS_ECONOMIA,
+                            color=paleta.status_economia,
                             size=24,
                         ),
                         ft.Text(
                             "Backup CSV exportado",
                             size=TAMANHO_TITULO_SECAO,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
                     ],
                     spacing=ESPACAMENTO_SM,
@@ -355,12 +396,12 @@ class DashboardView(ft.Column):
                             f"Arquivo gerado: {caminho_gerado.name}",
                             size=TAMANHO_CORPO,
                             weight=ft.FontWeight.W_600,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
                         ft.Text(
                             f"Local: {caminho_gerado}",
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                     ],
                     spacing=ESPACAMENTO_SM,
@@ -372,8 +413,8 @@ class DashboardView(ft.Column):
                         height=ALTURA_ALVO_TOQUE_MINIMA,
                         on_click=lambda _e: pagina.pop_dialog(),
                         style=ft.ButtonStyle(
-                            bgcolor=ROXO_NEON,
-                            color=TEXTO_PRIMARIO,
+                            bgcolor=paleta.roxo_neon,
+                            color=paleta.texto_sobre_primaria,
                         ),
                     )
                 ],
@@ -389,6 +430,17 @@ class DashboardView(ft.Column):
 
     def _atualizar_chips_filtro(self) -> None:
         """Renderiza chips de filtro de periodo com alvos ergonomicos de 48 px."""
+        paleta = obter_paleta_ativa()
+        self._cabecalho.bgcolor = paleta.bg_principal
+        self._titulo_tela.color = paleta.texto_principal
+        self._texto_subtitulo.color = paleta.texto_secundario
+        self._icone_exportar_csv.icon_color = paleta.roxo_neon
+        self._botao_exportar_csv.bgcolor = paleta.superficie_card
+        self._botao_exportar_csv.border = ft.Border.all(1, paleta.borda_sutil)
+        self._icone_configuracoes.icon_color = paleta.texto_secundario
+        self._botao_configuracoes.bgcolor = paleta.superficie_card
+        self._botao_configuracoes.border = ft.Border.all(1, paleta.borda_sutil)
+
         opcoes: list[tuple[str, int | None]] = [
             ("7 dias", 7),
             ("30 dias", 30),
@@ -402,12 +454,16 @@ class DashboardView(ft.Column):
                     rotulo,
                     size=TAMANHO_CORPO,
                     weight=ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500,
-                    color=TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO,
+                    color=(
+                        paleta.texto_sobre_primaria
+                        if ativo
+                        else paleta.texto_secundario
+                    ),
                     text_align=ft.TextAlign.CENTER,
                 ),
-                gradient=gradiente_primario() if ativo else None,
-                bgcolor=None if ativo else SUPERFICIE_CARD,
-                border=None if ativo else ft.Border.all(1, BORDA_SUTIL),
+                gradient=gradiente_primario(paleta) if ativo else None,
+                bgcolor=None if ativo else paleta.superficie_card,
+                border=None if ativo else ft.Border.all(1, paleta.borda_sutil),
                 border_radius=ft.BorderRadius.all(RAIO_CHIP),
                 height=ALTURA_ALVO_TOQUE_MINIMA,
                 alignment=ft.Alignment.CENTER,
@@ -466,6 +522,7 @@ class DashboardView(ft.Column):
 
     def _criar_estado_vazio(self) -> ft.Container:
         """Constroi card orientativo quando nao ha compras salvas no periodo."""
+        paleta = obter_paleta_ativa()
         if not self._sessoes_todas:
             titulo = "Nenhuma compra salva ainda"
             descricao = (
@@ -474,19 +531,19 @@ class DashboardView(ft.Column):
             )
             acao_extra: list[ft.Control] = []
         else:
-            titulo = "Nenhuma compra neste periodo"
+            titulo = "Nenhuma compra neste período"
             descricao = (
                 "Não há compras salvas nos dias selecionados. "
                 "Altere o filtro acima para visualizar todo o histórico."
             )
             acao_extra = [
                 ft.OutlinedButton(
-                    content="Ver todo o periodo",
+                    content="Ver todo o período",
                     height=ALTURA_ALVO_TOQUE_MINIMA,
                     on_click=lambda _e: self.selecionar_periodo(None),
                     style=ft.ButtonStyle(
-                        color=ROXO_NEON,
-                        side=ft.BorderSide(1, ROXO_NEON),
+                        color=paleta.roxo_neon,
+                        side=ft.BorderSide(1, paleta.roxo_neon),
                         shape=ft.RoundedRectangleBorder(radius=RAIO_CHIP),
                     ),
                 )
@@ -499,26 +556,26 @@ class DashboardView(ft.Column):
                         content=ft.Icon(
                             ft.Icons.INSIGHTS,
                             size=42,
-                            color=ROXO_NEON,
+                            color=paleta.roxo_neon,
                         ),
                         width=76,
                         height=76,
                         border_radius=ft.BorderRadius.all(38),
-                        bgcolor=SUPERFICIE_ELEVADA,
-                        border=ft.Border.all(1, BORDA_SUTIL),
+                        bgcolor=paleta.superficie_elevada,
+                        border=ft.Border.all(1, paleta.borda_sutil),
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Text(
                         titulo,
                         size=TAMANHO_TITULO_SECAO,
                         weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRIMARIO,
+                        color=paleta.texto_principal,
                         text_align=ft.TextAlign.CENTER,
                     ),
                     ft.Text(
                         descricao,
                         size=TAMANHO_CORPO,
-                        color=TEXTO_SECUNDARIO,
+                        color=paleta.texto_secundario,
                         text_align=ft.TextAlign.CENTER,
                     ),
                     *acao_extra,
@@ -526,8 +583,8 @@ class DashboardView(ft.Column):
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=ESPACAMENTO_SM,
             ),
-            bgcolor=SUPERFICIE_CARD,
-            border=ft.Border.all(1, BORDA_SUTIL),
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
             border_radius=ft.BorderRadius.all(RAIO_CARD),
             padding=ft.Padding.all(ESPACAMENTO_LG),
             margin=ft.Margin.only(top=ESPACAMENTO_MD),
@@ -539,23 +596,25 @@ class DashboardView(ft.Column):
         ultima_compra: SessaoCompra,
     ) -> ft.Container:
         """Constroi card de destaque com feedback gamificado da compra mais recente."""
+        paleta = obter_paleta_ativa()
         media_anterior = self._calcular_media_anteriores(ultima_compra)
         feedback = gerar_feedback_compra(
             sessao=ultima_compra,
             media_gasto_anterior_centavos=media_anterior,
         )
+        cor_feedback = adaptar_cor_status(feedback.cor_hex, paleta)
         icone = mapear_icone_gamificacao(feedback.icone_chave)
 
         return ft.Container(
             content=ft.Row(
                 controls=[
                     ft.Container(
-                        content=ft.Icon(icone, size=28, color=feedback.cor_hex),
+                        content=ft.Icon(icone, size=28, color=cor_feedback),
                         width=52,
                         height=52,
                         border_radius=ft.BorderRadius.all(26),
-                        bgcolor=SUPERFICIE_ELEVADA,
-                        border=ft.Border.all(1, feedback.cor_hex),
+                        bgcolor=paleta.superficie_elevada,
+                        border=ft.Border.all(1, cor_feedback),
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Column(
@@ -567,10 +626,10 @@ class DashboardView(ft.Column):
                                             feedback.selo,
                                             size=TAMANHO_LEGENDA - 1,
                                             weight=ft.FontWeight.BOLD,
-                                            color=feedback.cor_hex,
+                                            color=cor_feedback,
                                         ),
-                                        bgcolor=SUPERFICIE_ELEVADA,
-                                        border=ft.Border.all(1, feedback.cor_hex),
+                                        bgcolor=paleta.superficie_elevada,
+                                        border=ft.Border.all(1, cor_feedback),
                                         border_radius=ft.BorderRadius.all(
                                             RAIO_CHIP
                                         ),
@@ -580,9 +639,9 @@ class DashboardView(ft.Column):
                                         ),
                                     ),
                                     ft.Text(
-                                        "Ultima compra",
+                                        "Última compra",
                                         size=TAMANHO_LEGENDA - 1,
-                                        color=TEXTO_SECUNDARIO,
+                                        color=paleta.texto_secundario,
                                     ),
                                 ],
                                 spacing=ESPACAMENTO_SM,
@@ -592,12 +651,12 @@ class DashboardView(ft.Column):
                                 feedback.titulo,
                                 size=TAMANHO_SUBTITULO,
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_PRIMARIO,
+                                color=paleta.texto_principal,
                             ),
                             ft.Text(
                                 feedback.mensagem,
                                 size=TAMANHO_LEGENDA,
-                                color=TEXTO_SECUNDARIO,
+                                color=paleta.texto_secundario,
                             ),
                         ],
                         spacing=4,
@@ -607,15 +666,17 @@ class DashboardView(ft.Column):
                 spacing=ESPACAMENTO_MD,
                 vertical_alignment=ft.CrossAxisAlignment.START,
             ),
-            **obter_decoracao_card(borda_cor=feedback.cor_hex),
+            **obter_decoracao_card(borda_cor=cor_feedback, paleta=paleta),
         )
 
     def _criar_card_historico(self, sessao: SessaoCompra) -> ft.Container:
         """Constroi card clicavel para uma compra salva no historico."""
+        paleta = obter_paleta_ativa()
         status = avaliar_orcamento_atual(
             total_gasto_centavos=sessao.total_gasto_centavos,
             limite_centavos=sessao.limite_centavos,
         )
+        cor_status = adaptar_cor_status(status.cor_hex, paleta)
         data_ref = sessao.data_fim or sessao.data_inicio
         data_fmt = formatar_data_hora_br(data_ref)
         rotulo_status = _rotulo_status_orcamento(status.nivel)
@@ -625,10 +686,10 @@ class DashboardView(ft.Column):
                 rotulo_status,
                 size=TAMANHO_LEGENDA - 1,
                 weight=ft.FontWeight.BOLD,
-                color=status.cor_hex,
+                color=cor_status,
             ),
-            bgcolor=SUPERFICIE_ELEVADA,
-            border=ft.Border.all(1, status.cor_hex),
+            bgcolor=paleta.superficie_elevada,
+            border=ft.Border.all(1, cor_status),
             border_radius=ft.BorderRadius.all(RAIO_CHIP),
             padding=ft.Padding.symmetric(horizontal=8, vertical=4),
         )
@@ -647,13 +708,13 @@ class DashboardView(ft.Column):
                         ft.Icon(
                             ft.Icons.STOREFRONT_ROUNDED,
                             size=15,
-                            color=ROXO_NEON,
+                            color=paleta.roxo_neon,
                         ),
                         ft.Text(
                             sessao.estabelecimento,
                             size=TAMANHO_CORPO,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                             max_lines=1,
                             overflow=ft.TextOverflow.ELLIPSIS,
                             expand=True,
@@ -679,22 +740,42 @@ class DashboardView(ft.Column):
                         else ft.FontWeight.W_600
                     ),
                     color=(
-                        TEXTO_SECUNDARIO
+                        paleta.texto_secundario
                         if sessao.estabelecimento
-                        else TEXTO_PRIMARIO
+                        else paleta.texto_principal
                     ),
                 ),
                 ft.Text(
                     subtitulo_economia,
                     size=TAMANHO_LEGENDA,
                     color=(
-                        STATUS_ECONOMIA
+                        paleta.status_economia
                         if sessao.total_economizado_centavos > 0
-                        else TEXTO_SECUNDARIO
+                        else paleta.texto_secundario
                     ),
                 ),
             ]
         )
+        if sessao.ajuste_caixa_centavos != 0:
+            rotulo_ajuste = (
+                f"Desconto caixa: -{formatar_brl(abs(sessao.ajuste_caixa_centavos))}"
+                if sessao.ajuste_caixa_centavos < 0
+                else f"Acréscimo caixa: +{formatar_brl(sessao.ajuste_caixa_centavos)}"
+            )
+            cor_ajuste = (
+                paleta.status_economia
+                if sessao.ajuste_caixa_centavos < 0
+                else paleta.status_alerta
+            )
+            controles_esquerda.append(
+                ft.Text(
+                    rotulo_ajuste,
+                    size=TAMANHO_LEGENDA - 1,
+                    weight=ft.FontWeight.W_600,
+                    color=cor_ajuste,
+                    data="tag_ajuste_caixa",
+                )
+            )
 
         return ft.Container(
             content=ft.Row(
@@ -710,7 +791,7 @@ class DashboardView(ft.Column):
                                 formatar_brl(sessao.total_gasto_centavos),
                                 size=TAMANHO_SUBTITULO,
                                 weight=ft.FontWeight.BOLD,
-                                color=TEXTO_PRIMARIO,
+                                color=paleta.texto_principal,
                             ),
                             badge_status,
                         ],
@@ -723,14 +804,15 @@ class DashboardView(ft.Column):
                 spacing=ESPACAMENTO_SM,
             ),
             on_click=lambda _e, s=sessao: self._abrir_detalhe_compra(s),
-            **obter_decoracao_card(),
+            **obter_decoracao_card(paleta=paleta),
         )
 
     def _construir_corpo(self) -> None:
         """Monta destaque gamificado, grade 2x2 de KPIs, grafico e historico."""
+        paleta = obter_paleta_ativa()
         total_periodo = len(self._sessoes_filtradas)
         if total_periodo == 1:
-            self._texto_subtitulo.value = "1 compra salva no periodo selecionado"
+            self._texto_subtitulo.value = "1 compra salva no período selecionado"
         else:
             self._texto_subtitulo.value = (
                 f"{total_periodo} compras salvas no período selecionado"
@@ -746,14 +828,14 @@ class DashboardView(ft.Column):
             valor_adesao = formatar_percentual_pt_br(metricas.taxa_adesao_orcamento)
             subtitulo_adesao = "Dentro do limite"
             cor_adesao = (
-                STATUS_ECONOMIA
+                paleta.status_economia
                 if metricas.taxa_adesao_orcamento >= 80
-                else ROXO_NEON
+                else paleta.roxo_neon
             )
         else:
             valor_adesao = str(metricas.total_compras_salvas)
             subtitulo_adesao = "Compras sem limite"
-            cor_adesao = ROXO_NEON
+            cor_adesao = paleta.roxo_neon
 
         grade_kpis = ft.Column(
             controls=[
@@ -763,14 +845,16 @@ class DashboardView(ft.Column):
                             titulo="Total Gasto",
                             valor=formatar_brl(metricas.total_gasto_centavos),
                             subtitulo=f"{metricas.total_compras_salvas} compras",
+                            paleta=paleta,
                         ),
                         _criar_card_kpi(
                             titulo="Economia",
                             valor=formatar_brl(
                                 metricas.total_economizado_centavos
                             ),
-                            subtitulo="Em promocoes",
-                            cor_valor=STATUS_ECONOMIA,
+                            subtitulo="Em promoções",
+                            paleta=paleta,
+                            cor_valor=paleta.status_economia,
                         ),
                     ],
                     spacing=ESPACAMENTO_SM,
@@ -778,14 +862,16 @@ class DashboardView(ft.Column):
                 ft.Row(
                     controls=[
                         _criar_card_kpi(
-                            titulo="Ticket Medio",
+                            titulo="Ticket Médio",
                             valor=formatar_brl(metricas.ticket_medio_centavos),
                             subtitulo="Por compra",
+                            paleta=paleta,
                         ),
                         _criar_card_kpi(
                             titulo="Adesão ao Orçamento",
                             valor=valor_adesao,
                             subtitulo=subtitulo_adesao,
+                            paleta=paleta,
                             cor_valor=cor_adesao,
                         ),
                     ],
@@ -800,10 +886,10 @@ class DashboardView(ft.Column):
 
         cards_historico: list[ft.Control] = [
             ft.Text(
-                "Historico de compras salvas",
+                "Histórico de compras salvas",
                 size=TAMANHO_SUBTITULO,
                 weight=ft.FontWeight.BOLD,
-                color=TEXTO_PRIMARIO,
+                color=paleta.texto_principal,
             ),
             *[
                 self._criar_card_historico(sessao)

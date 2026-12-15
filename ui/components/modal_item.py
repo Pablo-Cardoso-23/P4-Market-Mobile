@@ -29,25 +29,19 @@ from services.historico_precos import ErroHistoricoPreco, avaliar_variacao_preco
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
     ALTURA_BOTAO_PRIMARIO,
-    BORDA_SUTIL,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
     RAIO_BOTAO,
     RAIO_CARD,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_ECONOMIA,
-    STATUS_LIMITE,
-    SUPERFICIE_CARD,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
     TAMANHO_TITULO_SECAO,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
+    adaptar_cor_status,
     gradiente_primario,
     obter_borda_campo_texto,
+    obter_paleta_ativa,
 )
 
 
@@ -269,6 +263,7 @@ def criar_bottom_sheet_item(
     Returns:
         Instancia de ft.BottomSheet pronta para exibicao via page.show_dialog.
     """
+    paleta = obter_paleta_ativa()
     em_edicao = item_existente is not None
     unidade_inicial = (
         item_existente.unidade if item_existente else TipoUnidadeItem.UNIDADE
@@ -325,8 +320,8 @@ def criar_bottom_sheet_item(
             if item_existente
             else nome_pre_preenchido
         ),
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         autofocus=(not em_edicao) and (not bool(nome_pre_preenchido)),
     )
     campo_preco = ft.TextField(
@@ -343,8 +338,8 @@ def criar_bottom_sheet_item(
             else ""
         ),
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         autofocus=bool(nome_pre_preenchido),
         expand=True,
     )
@@ -353,8 +348,8 @@ def criar_bottom_sheet_item(
         value=str(item_existente.quantidade if item_existente else 1),
         keyboard_type=ft.KeyboardType.NUMBER,
         text_align=ft.TextAlign.CENTER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         width=76,
     )
     campo_peso = ft.TextField(
@@ -362,8 +357,8 @@ def criar_bottom_sheet_item(
         hint_text="Ex.: 0,650" if peso_em_kg_inicial else "Ex.: 650",
         value=valor_peso_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         width=110,
         data="campo_peso",
     )
@@ -396,7 +391,7 @@ def criar_bottom_sheet_item(
     sombra_card_ativo = ft.BoxShadow(
         spread_radius=0,
         blur_radius=12,
-        color=ft.Colors.with_opacity(0.28, ROXO_NEON),
+        color=ft.Colors.with_opacity(0.28, paleta.roxo_neon),
         offset=ft.Offset(0, 0),
     )
 
@@ -406,8 +401,8 @@ def criar_bottom_sheet_item(
         suffix="%",
         value=valor_percentual_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         visible=tipo_inicial == TipoPromocao.DESCONTO_PERCENTUAL,
     )
     campo_preco_promo = ft.TextField(
@@ -420,24 +415,24 @@ def criar_bottom_sheet_item(
         prefix="R$ ",
         value=valor_preco_promo_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         visible=tipo_inicial == TipoPromocao.PRECO_PROMOCIONAL,
     )
     campo_leve_x = ft.TextField(
         label="Leve",
         value=valor_leve_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         expand=True,
     )
     campo_pague_y = ft.TextField(
         label="Pague",
         value=valor_pague_inicial,
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         expand=True,
     )
     linha_leve_pague = ft.Row(
@@ -450,18 +445,18 @@ def criar_bottom_sheet_item(
         "R$ 0,00",
         size=TAMANHO_SUBTITULO + 2,
         weight=ft.FontWeight.BOLD,
-        color=TEXTO_PRIMARIO,
+        color=paleta.texto_principal,
     )
     texto_previa_economia = ft.Text(
         "Economia: R$ 0,00",
         size=TAMANHO_LEGENDA,
         weight=ft.FontWeight.W_600,
-        color=STATUS_ECONOMIA,
+        color=paleta.status_economia,
     )
     texto_erro_geral = ft.Text(
         "",
         size=TAMANHO_LEGENDA,
-        color=STATUS_LIMITE,
+        color=paleta.status_limite,
         visible=False,
     )
 
@@ -470,8 +465,8 @@ def criar_bottom_sheet_item(
     painel_sugestoes = ft.Container(
         content=coluna_sugestoes,
         visible=False,
-        bgcolor=SUPERFICIE_CARD,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_card,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(6),
         data="painel_sugestoes",
@@ -481,13 +476,13 @@ def criar_bottom_sheet_item(
         "",
         size=TAMANHO_LEGENDA,
         weight=ft.FontWeight.W_600,
-        color=TEXTO_SECUNDARIO,
+        color=paleta.texto_secundario,
     )
     badge_variacao = ft.Container(
         content=texto_variacao,
         visible=False,
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.symmetric(horizontal=10, vertical=6),
         data="badge_variacao_preco",
@@ -534,14 +529,16 @@ def criar_bottom_sheet_item(
             )
             ativo = (not desabilitado) and (tipo_card == atual)
             card.opacity = 0.38 if desabilitado else 1.0
-            card.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
+            card.bgcolor = paleta.roxo_suave_fundo if ativo else paleta.superficie_card
             card.border = ft.Border.all(
                 1.5 if ativo else 1,
-                ROXO_NEON if ativo else BORDA_SUTIL,
+                paleta.roxo_neon if ativo else paleta.borda_sutil,
             )
             card.shadow = sombra_card_ativo if ativo else None
-            icone.color = ROXO_NEON if ativo else TEXTO_SECUNDARIO
-            rotulo.color = TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO
+            icone.color = paleta.roxo_neon if ativo else paleta.texto_secundario
+            rotulo.color = (
+                paleta.texto_principal if ativo else paleta.texto_secundario
+            )
             rotulo.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
 
     def atualizar_previa(atualizar_controles: bool = True) -> None:
@@ -579,7 +576,9 @@ def criar_bottom_sheet_item(
                 f"Economia: {formatar_brl(calc.economia_centavos)}"
             )
             texto_previa_economia.color = (
-                STATUS_ECONOMIA if calc.economia_centavos > 0 else TEXTO_SECUNDARIO
+                paleta.status_economia
+                if calc.economia_centavos > 0
+                else paleta.texto_secundario
             )
         except (
             ErroFormularioItem,
@@ -588,7 +587,7 @@ def criar_bottom_sheet_item(
         ):
             texto_previa_subtotal.value = "--"
             texto_previa_economia.value = "Preencha os campos para calcular"
-            texto_previa_economia.color = TEXTO_SECUNDARIO
+            texto_previa_economia.color = paleta.texto_secundario
 
         if atualizar_controles and _controle_montado(texto_previa_subtotal):
             texto_previa_subtotal.update()
@@ -630,9 +629,10 @@ def criar_bottom_sheet_item(
                 badge_variacao.update()
             return
 
+        cor_var = adaptar_cor_status(variacao.cor_hex, paleta)
         texto_variacao.value = variacao.mensagem
-        texto_variacao.color = variacao.cor_hex
-        badge_variacao.border = ft.Border.all(1, variacao.cor_hex)
+        texto_variacao.color = cor_var
+        badge_variacao.border = ft.Border.all(1, cor_var)
         badge_variacao.visible = True
         if atualizar_controles and _controle_montado(badge_variacao):
             badge_variacao.update()
@@ -677,7 +677,7 @@ def criar_bottom_sheet_item(
                                     item_sug.nome,
                                     size=TAMANHO_CORPO - 1,
                                     weight=ft.FontWeight.W_600,
-                                    color=TEXTO_PRIMARIO,
+                                    color=paleta.texto_principal,
                                     max_lines=1,
                                     overflow=ft.TextOverflow.ELLIPSIS,
                                     expand=True,
@@ -685,7 +685,7 @@ def criar_bottom_sheet_item(
                                 ft.Text(
                                     f"Último: {formatar_brl(item_sug.ultimo_preco_centavos)}",
                                     size=TAMANHO_LEGENDA,
-                                    color=TEXTO_SECUNDARIO,
+                                    color=paleta.texto_secundario,
                                 ),
                             ],
                             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -693,7 +693,7 @@ def criar_bottom_sheet_item(
                             spacing=ESPACAMENTO_SM,
                         ),
                         data=f"sugestao:{item_sug.nome}",
-                        bgcolor=SUPERFICIE_ELEVADA,
+                        bgcolor=paleta.superficie_elevada,
                         border_radius=ft.BorderRadius.all(10),
                         padding=ft.Padding.symmetric(horizontal=10, vertical=10),
                         on_click=lambda _e, s=item_sug: selecionar_sugestao(s),
@@ -752,11 +752,11 @@ def criar_bottom_sheet_item(
         on_salvar(item_validado)
 
     for tipo_op, texto_op, icone_op in opcoes_promocao:
-        icone_ctrl = ft.Icon(icone_op, size=18, color=TEXTO_SECUNDARIO)
+        icone_ctrl = ft.Icon(icone_op, size=18, color=paleta.texto_secundario)
         texto_ctrl = ft.Text(
             texto_op,
             size=TAMANHO_CORPO - 1,
-            color=TEXTO_SECUNDARIO,
+            color=paleta.texto_secundario,
             max_lines=1,
             overflow=ft.TextOverflow.ELLIPSIS,
             expand=True,
@@ -786,7 +786,7 @@ def criar_bottom_sheet_item(
                 "Promoção (opcional)",
                 size=TAMANHO_LEGENDA,
                 weight=ft.FontWeight.W_600,
-                color=TEXTO_SECUNDARIO,
+                color=paleta.texto_secundario,
             ),
             ft.Row(
                 controls=[
@@ -820,7 +820,7 @@ def criar_bottom_sheet_item(
         controls=[
             ft.IconButton(
                 icon=ft.Icons.REMOVE,
-                icon_color=TEXTO_PRIMARIO,
+                icon_color=paleta.texto_principal,
                 width=ALTURA_ALVO_TOQUE_MINIMA,
                 height=ALTURA_ALVO_TOQUE_MINIMA,
                 on_click=lambda _e: ajustar_qtd(-1),
@@ -828,7 +828,7 @@ def criar_bottom_sheet_item(
             campo_qtd,
             ft.IconButton(
                 icon=ft.Icons.ADD,
-                icon_color=ROXO_NEON,
+                icon_color=paleta.roxo_neon,
                 width=ALTURA_ALVO_TOQUE_MINIMA,
                 height=ALTURA_ALVO_TOQUE_MINIMA,
                 on_click=lambda _e: ajustar_qtd(1),
@@ -843,12 +843,12 @@ def criar_bottom_sheet_item(
     def aplicar_estilo_escala_peso() -> None:
         for chave_kg, (pill, txt) in pills_escala_peso.items():
             ativo = peso_em_kg[0] == chave_kg
-            pill.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
+            pill.bgcolor = paleta.roxo_suave_fundo if ativo else paleta.superficie_card
             pill.border = ft.Border.all(
                 1.5 if ativo else 1,
-                ROXO_NEON if ativo else BORDA_SUTIL,
+                paleta.roxo_neon if ativo else paleta.borda_sutil,
             )
-            txt.color = TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO
+            txt.color = paleta.texto_principal if ativo else paleta.texto_secundario
             txt.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
 
     def alternar_escala_peso(usar_kg: bool) -> None:
@@ -897,13 +897,13 @@ def criar_bottom_sheet_item(
         un_atual = obter_unidade_selecionada()
         for modo_un, (pill, txt) in pills_modo_unidade.items():
             ativo = modo_un == un_atual
-            pill.bgcolor = "#2A1245" if ativo else SUPERFICIE_CARD
+            pill.bgcolor = paleta.roxo_suave_fundo if ativo else paleta.superficie_card
             pill.border = ft.Border.all(
                 1.5 if ativo else 1,
-                ROXO_NEON if ativo else BORDA_SUTIL,
+                paleta.roxo_neon if ativo else paleta.borda_sutil,
             )
             pill.shadow = sombra_card_ativo if ativo else None
-            txt.color = TEXTO_PRIMARIO if ativo else TEXTO_SECUNDARIO
+            txt.color = paleta.texto_principal if ativo else paleta.texto_secundario
             txt.weight = ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
 
     def ao_trocar_modo_unidade(nova_unidade: TipoUnidadeItem) -> None:
@@ -978,7 +978,7 @@ def criar_bottom_sheet_item(
                         ft.Text(
                             "Prévia do item",
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                         texto_previa_economia,
                     ],
@@ -990,8 +990,8 @@ def criar_bottom_sheet_item(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(ESPACAMENTO_MD),
     )
@@ -1003,12 +1003,12 @@ def criar_bottom_sheet_item(
                     "Salvar alterações" if em_edicao else "Adicionar ao carrinho",
                     size=TAMANHO_CORPO + 1,
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRIMARIO,
+                    color=paleta.texto_sobre_primaria,
                 )
             ],
             alignment=ft.MainAxisAlignment.CENTER,
         ),
-        gradient=gradiente_primario(),
+        gradient=gradiente_primario(paleta),
         border_radius=ft.BorderRadius.all(RAIO_BOTAO),
         height=ALTURA_BOTAO_PRIMARIO,
         alignment=ft.Alignment.CENTER,
@@ -1021,8 +1021,8 @@ def criar_bottom_sheet_item(
         height=ALTURA_BOTAO_PRIMARIO,
         on_click=lambda _e: on_cancelar(),
         style=ft.ButtonStyle(
-            color=TEXTO_SECUNDARIO,
-            side=ft.BorderSide(1, BORDA_SUTIL),
+            color=paleta.texto_secundario,
+            side=ft.BorderSide(1, paleta.borda_sutil),
             shape=ft.RoundedRectangleBorder(radius=RAIO_BOTAO),
         ),
     )
@@ -1057,7 +1057,7 @@ def criar_bottom_sheet_item(
                     "Editar item" if em_edicao else "Novo item",
                     size=TAMANHO_TITULO_SECAO,
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRIMARIO,
+                    color=paleta.texto_principal,
                 ),
                 linha_modo_unidade,
                 campo_nome,
@@ -1084,7 +1084,7 @@ def criar_bottom_sheet_item(
             top=ESPACAMENTO_SM,
             bottom=ESPACAMENTO_MD + 8,
         ),
-        bgcolor=SUPERFICIE_CARD,
+        bgcolor=paleta.superficie_card,
         border_radius=ft.BorderRadius.only(
             top_left=RAIO_CARD,
             top_right=RAIO_CARD,
@@ -1096,7 +1096,7 @@ def criar_bottom_sheet_item(
         show_drag_handle=True,
         scrollable=True,
         use_safe_area=True,
-        bgcolor=SUPERFICIE_CARD,
+        bgcolor=paleta.superficie_card,
     )
     return sheet
 
