@@ -9,6 +9,7 @@ from pathlib import Path
 from core.config import DB_PATH
 from core.database import inicializar_banco, obter_conexao
 from models.item import (
+    CategoriaItem,
     ItemCompra,
     SugestaoProduto,
     TipoPromocao,
@@ -89,12 +90,28 @@ def _mapear_sessao(linha: sqlite3.Row) -> SessaoCompra:
     )
 
 
+def _converter_categoria_banco(valor_bruto: object) -> CategoriaItem:
+    """Converte valor da coluna categoria com fallback seguro para OUTROS."""
+    if isinstance(valor_bruto, str) and valor_bruto.strip():
+        try:
+            return CategoriaItem(valor_bruto.strip().lower())
+        except ValueError:
+            return CategoriaItem.OUTROS
+    return CategoriaItem.OUTROS
+
+
 def _mapear_item(linha: sqlite3.Row) -> ItemCompra:
     """Converte um registro sqlite3.Row em uma instancia imutavel de ItemCompra."""
     unidade_bruta = (
         str(linha["unidade"])
         if linha["unidade"] is not None
         else TipoUnidadeItem.UNIDADE.value
+    )
+    chaves = linha.keys()
+    categoria_hidratada = (
+        _converter_categoria_banco(linha["categoria"])
+        if "categoria" in chaves
+        else CategoriaItem.OUTROS
     )
     return ItemCompra(
         id=int(linha["id"]),
@@ -116,6 +133,7 @@ def _mapear_item(linha: sqlite3.Row) -> ItemCompra:
             if linha["peso_gramas"] is not None
             else None
         ),
+        categoria=categoria_hidratada,
     )
 
 
@@ -366,8 +384,9 @@ class CompraRepository:
                     subtotal_centavos,
                     economia_centavos,
                     unidade,
-                    peso_gramas
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                    peso_gramas,
+                    categoria
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                 """,
                 (
                     id_sessao,
@@ -380,6 +399,7 @@ class CompraRepository:
                     calculo.economia_centavos,
                     item.unidade.value,
                     item.peso_gramas,
+                    item.categoria.value,
                 ),
             )
             novo_item_id = cursor.lastrowid
@@ -442,7 +462,8 @@ class CompraRepository:
                     subtotal_centavos = ?,
                     economia_centavos = ?,
                     unidade = ?,
-                    peso_gramas = ?
+                    peso_gramas = ?,
+                    categoria = ?
                 WHERE id = ?;
                 """,
                 (
@@ -455,6 +476,7 @@ class CompraRepository:
                     calculo.economia_centavos,
                     item.unidade.value,
                     item.peso_gramas,
+                    item.categoria.value,
                     id_item,
                 ),
             )
@@ -496,13 +518,43 @@ class CompraRepository:
                     subtotal_centavos,
                     economia_centavos,
                     unidade,
-                    peso_gramas
+                    peso_gramas,
+                    categoria
                 FROM itens_compra
                 WHERE sessao_id = ?
                 ORDER BY id ASC;
                 """,
                 (id_sessao,),
             )
+            return [_mapear_item(linha) for linha in cursor.fetchall()]
+
+    def listar_itens_por_sessoes(
+        self,
+        sessao_ids: list[int],
+    ) -> list[ItemCompra]:
+        """Carrega em lote os itens de multiplas sessoes sem N+1 queries."""
+        if not isinstance(sessao_ids, list):
+            raise ValidacaoRepositorioError(
+                "O parametro 'sessao_ids' deve ser uma lista de inteiros."
+            )
+        if not sessao_ids:
+            return []
+
+        ids_validados = [
+            _validar_id_positivo(sid, "sessao_id") for sid in sessao_ids
+        ]
+        ids_unicos = list(dict.fromkeys(ids_validados))
+        placeholders = ", ".join("?" for _ in ids_unicos)
+        consulta = (
+            "SELECT id, sessao_id, nome, preco_unitario_centavos, quantidade, "
+            "tipo_promocao, parametro_promocao, subtotal_centavos, "
+            "economia_centavos, unidade, peso_gramas, categoria "
+            f"FROM itens_compra WHERE sessao_id IN ({placeholders}) "
+            "ORDER BY sessao_id ASC, id ASC;"
+        )
+
+        with obter_conexao(self._caminho_banco) as conexao:
+            cursor = conexao.execute(consulta, tuple(ids_unicos))
             return [_mapear_item(linha) for linha in cursor.fetchall()]
 
     def finalizar_sessao(
@@ -709,6 +761,7 @@ class CompraRepository:
                     i.id,
                     i.nome,
                     i.preco_unitario_centavos,
+                    i.categoria,
                     COALESCE(s.data_fim, s.data_inicio) AS data_referencia
                 FROM itens_compra AS i
                 INNER JOIN sessoes_compra AS s
@@ -731,6 +784,7 @@ class CompraRepository:
             chave = nome_original.lower()
             preco = int(linha["preco_unitario_centavos"])
             data_ref = str(linha["data_referencia"])
+            cat_ref = _converter_categoria_banco(linha["categoria"]).value
 
             if chave not in agrupados:
                 agrupados[chave] = {
@@ -739,6 +793,7 @@ class CompraRepository:
                     "menor_preco": preco,
                     "ultima_data": data_ref,
                     "vezes": 1,
+                    "categoria": cat_ref,
                 }
             else:
                 registro = agrupados[chave]
@@ -753,6 +808,7 @@ class CompraRepository:
                 menor_preco_centavos=int(dados["menor_preco"]),
                 ultima_data_iso=str(dados["ultima_data"]),
                 vezes_comprado=int(dados["vezes"]),
+                categoria=_converter_categoria_banco(dados["categoria"]),
             )
             for dados in agrupados.values()
         ]
@@ -787,6 +843,7 @@ class CompraRepository:
                     i.id,
                     i.nome,
                     i.preco_unitario_centavos,
+                    i.categoria,
                     COALESCE(s.data_fim, s.data_inicio) AS data_referencia
                 FROM itens_compra AS i
                 INNER JOIN sessoes_compra AS s
@@ -810,6 +867,7 @@ class CompraRepository:
             menor_preco_centavos=menor_preco,
             ultima_data_iso=str(mais_recente["data_referencia"]),
             vezes_comprado=len(linhas),
+            categoria=_converter_categoria_banco(mais_recente["categoria"]),
         )
 
 

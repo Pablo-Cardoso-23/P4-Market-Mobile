@@ -39,6 +39,36 @@ class TipoUnidadeItem(StrEnum):
     QUILOGRAMA = "KG"
 
 
+class CategoriaItem(StrEnum):
+    """Categorias de classificacao de produtos de supermercado."""
+
+    MERCEARIA = "mercearia"
+    ACOUGUE = "acougue"
+    HORTIFRUTI = "hortifruti"
+    LATICINIOS = "laticinios"
+    PADARIA = "padaria"
+    BEBIDAS = "bebidas"
+    LIMPEZA = "limpeza"
+    HIGIENE = "higiene"
+    OUTROS = "outros"
+
+
+def converter_categoria_item(valor: object) -> CategoriaItem:
+    """Converte e valida um valor para o enum CategoriaItem."""
+    if isinstance(valor, CategoriaItem):
+        return valor
+    if isinstance(valor, str):
+        try:
+            return CategoriaItem(valor.strip().lower())
+        except ValueError as erro:
+            raise ErroValidacaoItem(
+                f"Categoria de item desconhecida: '{valor}'."
+            ) from erro
+    raise ErroValidacaoItem(
+        "A categoria do item deve ser uma instancia de CategoriaItem."
+    )
+
+
 def converter_tipo_unidade(valor: object) -> TipoUnidadeItem:
     """Converte e valida um valor para o enum TipoUnidadeItem."""
     if isinstance(valor, TipoUnidadeItem):
@@ -276,6 +306,7 @@ class ItemCompra:
     sessao_id: int | None = None
     unidade: TipoUnidadeItem = TipoUnidadeItem.UNIDADE
     peso_gramas: int | None = None
+    categoria: CategoriaItem = CategoriaItem.OUTROS
 
     def __post_init__(self) -> None:
         """Executa validacao rigorosa de todos os campos do item."""
@@ -380,6 +411,9 @@ class ItemCompra:
                     "O sessao_id do item deve ser maior que zero."
                 )
 
+        categoria_normalizada = converter_categoria_item(self.categoria)
+        object.__setattr__(self, "categoria", categoria_normalizada)
+
 
 @dataclass(frozen=True, slots=True)
 class SugestaoProduto:
@@ -390,6 +424,7 @@ class SugestaoProduto:
     menor_preco_centavos: int
     ultima_data_iso: str
     vezes_comprado: int
+    categoria: CategoriaItem = CategoriaItem.OUTROS
 
     def __post_init__(self) -> None:
         """Valida integridade dos dados historicos da sugestao."""
@@ -426,8 +461,12 @@ class SugestaoProduto:
                 "vezes_comprado deve ser maior que zero."
             )
 
+        categoria_normalizada = converter_categoria_item(self.categoria)
+        object.__setattr__(self, "categoria", categoria_normalizada)
+
 
 __all__ = [
+    "CategoriaItem",
     "ErroParametroPromocao",
     "ErroValidacaoDominio",
     "ErroValidacaoItem",
@@ -436,6 +475,7 @@ __all__ = [
     "SugestaoProduto",
     "TipoPromocao",
     "TipoUnidadeItem",
+    "converter_categoria_item",
     "converter_tipo_promocao",
     "converter_tipo_unidade",
     "extrair_leve_x_pague_y",

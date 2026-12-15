@@ -12,6 +12,7 @@ from models.item import ItemCompra
 from models.sessao import SessaoCompra
 from repositories.compra_repository import CompraRepository
 from services.calculadora import formatar_brl
+from services.categorias import ItemRaioXCategoria, calcular_raiox_categorias
 from services.exportacao import ErroExportacao, salvar_backup_csv
 from services.gamificacao import (
     NivelAlertaOrcamento,
@@ -20,6 +21,7 @@ from services.gamificacao import (
     formatar_percentual_pt_br,
     gerar_feedback_compra,
 )
+from ui.components.grafico_categorias import GraficoCategorias
 from ui.components.grafico_orcamento import GraficoOrcamento
 from ui.components.modal_detalhe_compra import (
     criar_dialogo_detalhe_compra,
@@ -39,6 +41,7 @@ from ui.theme import (
     TAMANHO_TITULO_SECAO,
     TAMANHO_TITULO_TELA,
     adaptar_cor_status,
+    definir_paleta_ativa,
     gradiente_primario,
     mapear_icone_gamificacao,
     obter_decoracao_card,
@@ -169,6 +172,7 @@ class DashboardView(ft.Column):
         self._periodo_dias: int | None = None
         self._sessoes_todas: list[SessaoCompra] = []
         self._sessoes_filtradas: list[SessaoCompra] = []
+        self._raiox_categorias: list[ItemRaioXCategoria] = []
 
         paleta = obter_paleta_ativa()
 
@@ -285,12 +289,30 @@ class DashboardView(ft.Column):
         """Retorna copia das sessoes atualmente exibidas no Dashboard."""
         return list(self._sessoes_filtradas)
 
+    @property
+    def raiox_categorias(self) -> list[ItemRaioXCategoria]:
+        """Retorna copia do Raio-X por categoria calculado para o periodo atual."""
+        return list(self._raiox_categorias)
+
     def _obter_pagina(self) -> ft.Page | None:
         """Retorna a pagina anexada ou None se o controle ainda estiver desanexado."""
         try:
             return self.page
         except RuntimeError:
             return None
+
+    def aplicar_tema(
+        self,
+        paleta: PaletaTema | None = None,
+        atualizar_tela: bool = True,
+    ) -> None:
+        """Re-aplica a PaletaTema ativa em todos os cards e graficos do Dashboard."""
+        if paleta is not None:
+            definir_paleta_ativa(paleta)
+        self._atualizar_chips_filtro()
+        self._construir_corpo()
+        if atualizar_tela and self._obter_pagina() is not None:
+            self.update()
 
     def selecionar_periodo(
         self,
@@ -819,6 +841,7 @@ class DashboardView(ft.Column):
             )
 
         if not self._sessoes_filtradas:
+            self._raiox_categorias = []
             self._lista_conteudo.controls = [self._criar_estado_vazio()]
             return
 
@@ -882,7 +905,16 @@ class DashboardView(ft.Column):
             tight=True,
         )
 
+        ids_sessoes = [
+            sessao.id
+            for sessao in self._sessoes_filtradas
+            if sessao.id is not None
+        ]
+        itens_periodo = self._repository.listar_itens_por_sessoes(ids_sessoes)
+        self._raiox_categorias = calcular_raiox_categorias(itens_periodo)
+
         grafico = GraficoOrcamento(self._sessoes_filtradas)
+        grafico_categorias = GraficoCategorias(self._raiox_categorias)
 
         cards_historico: list[ft.Control] = [
             ft.Text(
@@ -904,6 +936,7 @@ class DashboardView(ft.Column):
             )
         controles_corpo.append(grade_kpis)
         controles_corpo.append(grafico)
+        controles_corpo.append(grafico_categorias)
         controles_corpo.extend(cards_historico)
 
         self._lista_conteudo.controls = controles_corpo

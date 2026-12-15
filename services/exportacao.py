@@ -17,6 +17,7 @@ from models.item import (
 )
 from models.sessao import SessaoCompra
 from services.calculadora import formatar_brl, formatar_peso
+from services.categorias import obter_rotulo_categoria
 
 _PREFIXOS_FORMULA_CSV: Final[tuple[str, ...]] = ("=", "+", "-", "@", "\t", "\r")
 _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
@@ -29,6 +30,7 @@ _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
     "total_economizado_brl",
     "ajuste_caixa_brl",
     "item_nome",
+    "categoria",
     "quantidade",
     "unidade",
     "peso_gramas",
@@ -285,6 +287,7 @@ def gerar_csv_historico(
                     "",
                     "",
                     "",
+                    "",
                 ]
             )
             continue
@@ -313,6 +316,9 @@ def gerar_csv_historico(
                     total_economizado_brl,
                     ajuste_caixa_brl,
                     sanitizar_celula_csv(item.nome),
+                    sanitizar_celula_csv(
+                        obter_rotulo_categoria(item.categoria)
+                    ),
                     str(item.quantidade),
                     sanitizar_celula_csv(item.unidade.value),
                     peso_str,

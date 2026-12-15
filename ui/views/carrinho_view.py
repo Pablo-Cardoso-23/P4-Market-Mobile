@@ -698,6 +698,7 @@ class CarrinhoView(ft.Column):
             quantidade=nova_quantidade,
             tipo_promocao=item.tipo_promocao,
             parametro_promocao=item.parametro_promocao,
+            categoria=item.categoria,
         )
         self._repository.atualizar_item(item_atualizado)
         self.recarregar_estado()

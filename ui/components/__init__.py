@@ -2,6 +2,7 @@
 
 from ui.components.barra_orcamento import BarraOrcamento, converter_entrada_limite_brl
 from ui.components.card_item import CardItemCarrinho, formatar_rotulo_promocao
+from ui.components.grafico_categorias import GraficoCategorias
 from ui.components.grafico_orcamento import (
     GraficoOrcamento,
     calcular_alturas_grafico,
@@ -39,6 +40,7 @@ __all__ = [
     "CardItemCarrinho",
     "DURACAO_PADRAO_SPLASH_MS",
     "ErroFormularioItem",
+    "GraficoCategorias",
     "GraficoOrcamento",
     "LARGURA_BARRA_ENERGIA_PX",
     "SplashScreenP4Market",

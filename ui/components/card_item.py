@@ -8,6 +8,7 @@ import flet as ft
 
 from models.item import ItemCompra, TipoPromocao, TipoUnidadeItem
 from services.calculadora import formatar_brl, formatar_peso
+from services.categorias import obter_rotulo_categoria
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
     ESPACAMENTO_SM,
@@ -70,7 +71,21 @@ class CardItemCarrinho(ft.Container):
         self._item: ItemCompra = item
 
         rotulo_promo = formatar_rotulo_promocao(item)
-        controles_badges: list[ft.Control] = []
+        controles_badges: list[ft.Control] = [
+            ft.Container(
+                content=ft.Text(
+                    obter_rotulo_categoria(item.categoria),
+                    size=TAMANHO_LEGENDA - 1,
+                    weight=ft.FontWeight.W_600,
+                    color=paleta.texto_secundario,
+                ),
+                data="badge_categoria_item",
+                bgcolor=paleta.superficie_elevada,
+                border=ft.Border.all(1, paleta.borda_sutil),
+                border_radius=ft.BorderRadius.all(RAIO_CHIP),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+            )
+        ]
         if rotulo_promo is not None:
             controles_badges.append(
                 ft.Container(

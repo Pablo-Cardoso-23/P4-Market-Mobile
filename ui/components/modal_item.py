@@ -8,6 +8,7 @@ from decimal import Decimal
 import flet as ft
 
 from models.item import (
+    CategoriaItem,
     ErroValidacaoItem,
     ItemCompra,
     ResultadoCalculoItem,
@@ -25,6 +26,7 @@ from services.calculadora import (
     formatar_brl,
     reais_para_centavos,
 )
+from services.categorias import obter_rotulo_categoria
 from services.historico_precos import ErroHistoricoPreco, avaliar_variacao_preco
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
@@ -157,6 +159,7 @@ def construir_item_do_formulario(
     unidade: TipoUnidadeItem = TipoUnidadeItem.UNIDADE,
     peso_texto: str = "",
     peso_em_kg: bool = True,
+    categoria: CategoriaItem = CategoriaItem.OUTROS,
 ) -> tuple[ItemCompra, ResultadoCalculoItem]:
     """Valida todas as entradas do formulario e calcula subtotal/economia via servico.
 
@@ -221,6 +224,7 @@ def construir_item_do_formulario(
             economia_centavos=resultado.economia_centavos,
             unidade=unidade,
             peso_gramas=peso_gramas,
+            categoria=categoria,
         )
     except (ErroCalculoFinanceiro, ErroValidacaoItem) as erro:
         raise ErroFormularioItem(str(erro), campo=campo_erro_promo) from erro
@@ -285,6 +289,12 @@ def criar_bottom_sheet_item(
 
     unidade_selecionada: list[TipoUnidadeItem] = [unidade_inicial]
     peso_em_kg: list[bool] = [peso_em_kg_inicial]
+    categoria_inicial = (
+        item_existente.categoria if item_existente else CategoriaItem.OUTROS
+    )
+    categoria_selecionada: list[CategoriaItem] = [categoria_inicial]
+    categoria_alterada_manualmente: list[bool] = [em_edicao]
+    pills_categoria: dict[CategoriaItem, tuple[ft.Container, ft.Text]] = {}
 
     valor_percentual_inicial = ""
     valor_preco_promo_inicial = ""
@@ -637,6 +647,31 @@ def criar_bottom_sheet_item(
         if atualizar_controles and _controle_montado(badge_variacao):
             badge_variacao.update()
 
+    def aplicar_estilo_pills_categoria() -> None:
+        cat_atual = categoria_selecionada[0]
+        for cat_op, (pill_cat, txt_cat) in pills_categoria.items():
+            ativo = cat_op == cat_atual
+            pill_cat.bgcolor = (
+                paleta.roxo_suave_fundo if ativo else paleta.superficie_card
+            )
+            pill_cat.border = ft.Border.all(
+                1.5 if ativo else 1,
+                paleta.roxo_neon if ativo else paleta.borda_sutil,
+            )
+            txt_cat.color = (
+                paleta.texto_principal if ativo else paleta.texto_secundario
+            )
+            txt_cat.weight = (
+                ft.FontWeight.BOLD if ativo else ft.FontWeight.W_500
+            )
+
+    def ao_selecionar_categoria(nova_cat: CategoriaItem) -> None:
+        categoria_selecionada[0] = nova_cat
+        categoria_alterada_manualmente[0] = True
+        aplicar_estilo_pills_categoria()
+        if _controle_montado(sheet):
+            sheet.update()
+
     def selecionar_sugestao(sug: SugestaoProduto) -> None:
         sugestao_ativa[0] = sug
         campo_nome.value = sug.nome
@@ -648,6 +683,10 @@ def criar_bottom_sheet_item(
                 sug.ultimo_preco_centavos
             )
             campo_preco.error = None
+
+        if not categoria_alterada_manualmente[0]:
+            categoria_selecionada[0] = sug.categoria
+            aplicar_estilo_pills_categoria()
 
         atualizar_previa(atualizar_controles=False)
         atualizar_variacao_preco(atualizar_controles=False)
@@ -737,6 +776,7 @@ def criar_bottom_sheet_item(
                 unidade=obter_unidade_selecionada(),
                 peso_texto=campo_peso.value or "",
                 peso_em_kg=peso_em_kg[0],
+                categoria=categoria_selecionada[0],
             )
         except ErroFormularioItem as erro:
             campo_alvo = mapa_campos.get(erro.campo)
@@ -1046,6 +1086,55 @@ def criar_bottom_sheet_item(
                 campo_preco.value = _formatar_centavos_para_input(
                     correspondencia.ultimo_preco_centavos
                 )
+            if not categoria_alterada_manualmente[0]:
+                categoria_selecionada[0] = correspondencia.categoria
+
+    controles_pills_categoria: list[ft.Control] = []
+    for cat_item in (
+        CategoriaItem.MERCEARIA,
+        CategoriaItem.ACOUGUE,
+        CategoriaItem.HORTIFRUTI,
+        CategoriaItem.LATICINIOS,
+        CategoriaItem.PADARIA,
+        CategoriaItem.BEBIDAS,
+        CategoriaItem.LIMPEZA,
+        CategoriaItem.HIGIENE,
+        CategoriaItem.OUTROS,
+    ):
+        txt_cat = ft.Text(
+            obter_rotulo_categoria(cat_item),
+            size=TAMANHO_LEGENDA,
+        )
+        pill_cat = ft.Container(
+            content=txt_cat,
+            data=f"pill_categoria:{cat_item.value}",
+            border_radius=ft.BorderRadius.all(RAIO_CHIP),
+            padding=ft.Padding.symmetric(horizontal=10, vertical=7),
+            on_click=lambda _e, c=cat_item: ao_selecionar_categoria(c),
+        )
+        pills_categoria[cat_item] = (pill_cat, txt_cat)
+        controles_pills_categoria.append(pill_cat)
+
+    aplicar_estilo_pills_categoria()
+
+    bloco_categoria = ft.Column(
+        controls=[
+            ft.Text(
+                "Categoria",
+                size=TAMANHO_LEGENDA,
+                weight=ft.FontWeight.W_600,
+                color=paleta.texto_secundario,
+            ),
+            ft.Row(
+                controls=controles_pills_categoria,
+                wrap=True,
+                spacing=6,
+                run_spacing=6,
+            ),
+        ],
+        spacing=6,
+        tight=True,
+    )
 
     atualizar_previa(atualizar_controles=False)
     atualizar_variacao_preco(atualizar_controles=False)
@@ -1064,6 +1153,7 @@ def criar_bottom_sheet_item(
                 painel_sugestoes,
                 linha_preco_qtd,
                 badge_variacao,
+                bloco_categoria,
                 grade_promocao,
                 campo_percentual,
                 campo_preco_promo,

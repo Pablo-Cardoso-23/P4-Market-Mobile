@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS itens_compra (
     economia_centavos INTEGER NOT NULL,
     unidade TEXT NOT NULL DEFAULT 'UN',
     peso_gramas INTEGER,
+    categoria TEXT NOT NULL DEFAULT 'outros',
     FOREIGN KEY (sessao_id) REFERENCES sessoes_compra(id) ON DELETE CASCADE
 );
 """
@@ -212,6 +213,11 @@ def _migrar_schema_itens(conexao: sqlite3.Connection) -> None:
     if "peso_gramas" not in colunas:
         conexao.execute(
             "ALTER TABLE itens_compra ADD COLUMN peso_gramas INTEGER;"
+        )
+    if "categoria" not in colunas:
+        conexao.execute(
+            "ALTER TABLE itens_compra "
+            "ADD COLUMN categoria TEXT NOT NULL DEFAULT 'outros';"
         )
 
 

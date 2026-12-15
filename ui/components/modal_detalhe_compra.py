@@ -10,6 +10,7 @@ import flet as ft
 from models.item import ItemCompra, TipoUnidadeItem
 from models.sessao import SessaoCompra
 from services.calculadora import formatar_brl, formatar_peso
+from services.categorias import obter_rotulo_categoria
 from services.exportacao import gerar_resumo_texto_compra
 from services.gamificacao import FeedbackGamificacao
 from ui.components.card_item import formatar_rotulo_promocao
@@ -99,6 +100,8 @@ def _linha_item_comprado(item: ItemCompra, paleta: PaletaTema) -> ft.Container:
         subtitulo = (
             f"{item.quantidade}x {formatar_brl(item.preco_unitario_centavos)}"
         )
+    rotulo_cat = obter_rotulo_categoria(item.categoria)
+    subtitulo = f"{rotulo_cat} | {subtitulo}"
     if rotulo_promo:
         subtitulo = f"{subtitulo} | {rotulo_promo}"
 
