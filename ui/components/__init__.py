@@ -12,7 +12,11 @@ from ui.components.modal_comparador import (
     converter_quantidade_decimal_ui,
     criar_bottom_sheet_comparador,
 )
-from ui.components.modal_configuracoes import criar_bottom_sheet_configuracoes
+from ui.components.modal_configuracoes import (
+    criar_bottom_sheet_configuracoes,
+    criar_dialogo_confirmacao_restauracao,
+    criar_dialogo_selecao_backup_json,
+)
 from ui.components.modal_detalhe_compra import (
     criar_dialogo_detalhe_compra,
     formatar_data_hora_br,
@@ -59,9 +63,11 @@ __all__ = [
     "criar_bottom_sheet_configuracoes",
     "criar_bottom_sheet_evolucao_preco",
     "criar_bottom_sheet_item",
+    "criar_dialogo_confirmacao_restauracao",
     "criar_dialogo_detalhe_compra",
     "criar_dialogo_fechamento",
     "criar_dialogo_feedback_gamificacao",
+    "criar_dialogo_selecao_backup_json",
     "calcular_altura_barra_evolucao_px",
     "formatar_data_completa_br",
     "formatar_data_curta_br",

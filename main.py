@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from pathlib import Path
 from typing import Final
 
 import flet as ft
@@ -11,9 +12,16 @@ import flet as ft
 from core.config import NOME_APLICACAO
 from core.database import inicializar_banco
 from models.configuracao import ModoTema, PreferenciasApp
+from repositories.backup_repository import BackupRepository, ResumoRestauracao
 from repositories.compra_repository import CompraRepository
 from repositories.config_repository import ConfigRepository
 from repositories.lista_repository import ListaRepository
+from services.backup_json import (
+    DadosBackupValidado,
+    ler_arquivo_backup_json,
+    listar_backups_json_locais,
+    salvar_backup_json,
+)
 from ui.components.modal_configuracoes import criar_bottom_sheet_configuracoes
 from ui.components.splash_screen import SplashScreenP4Market
 from ui.theme import (
@@ -126,6 +134,7 @@ def main(page: ft.Page) -> None:
     compra_repository = CompraRepository()
     lista_repository = ListaRepository(compra_repository.caminho_banco)
     config_repository = ConfigRepository(compra_repository.caminho_banco)
+    backup_repository = BackupRepository(compra_repository.caminho_banco)
 
     preferencias_atuais: list[PreferenciasApp] = [
         config_repository.obter_preferencias()
@@ -175,11 +184,34 @@ def main(page: ft.Page) -> None:
             view_carrinho.recarregar_estado(atualizar_tela=False)
             page.update()
 
+        def ao_exportar_backup() -> Path:
+            sessoes, itens_por_sessao, itens_lista, prefs = (
+                backup_repository.exportar_dados_completos()
+            )
+            return salvar_backup_json(
+                sessoes=sessoes,
+                itens_por_sessao=itens_por_sessao,
+                itens_lista=itens_lista,
+                preferencias=prefs,
+            )
+
+        def ao_confirmar_restauracao(
+            dados: DadosBackupValidado,
+        ) -> ResumoRestauracao:
+            resumo = backup_repository.restaurar_dados_completos(dados)
+            preferencias_atuais[0] = resumo.preferencias
+            aplicar_preferencias_em_tela()
+            return resumo
+
         sheet = criar_bottom_sheet_configuracoes(
             preferencias_atuais=preferencias_atuais[0],
             on_alterar_tema=ao_alterar_tema,
             on_alterar_limiar=ao_alterar_limiar,
             on_fechar=lambda: page.pop_dialog(),
+            on_exportar_backup=ao_exportar_backup,
+            on_listar_backups_locais=listar_backups_json_locais,
+            on_carregar_backup_arquivo=ler_arquivo_backup_json,
+            on_confirmar_restauracao=ao_confirmar_restauracao,
         )
         page.show_dialog(sheet)
 
