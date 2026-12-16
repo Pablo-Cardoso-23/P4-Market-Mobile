@@ -17,6 +17,11 @@ from ui.components.modal_detalhe_compra import (
     criar_dialogo_detalhe_compra,
     formatar_data_hora_br,
 )
+from ui.components.modal_evolucao_preco import (
+    calcular_altura_barra_evolucao_px,
+    criar_bottom_sheet_evolucao_preco,
+    formatar_data_completa_br,
+)
 from ui.components.modal_fechamento import (
     criar_dialogo_fechamento,
     criar_dialogo_feedback_gamificacao,
@@ -52,10 +57,13 @@ __all__ = [
     "converter_quantidade_ui",
     "criar_bottom_sheet_comparador",
     "criar_bottom_sheet_configuracoes",
+    "criar_bottom_sheet_evolucao_preco",
     "criar_bottom_sheet_item",
     "criar_dialogo_detalhe_compra",
     "criar_dialogo_fechamento",
     "criar_dialogo_feedback_gamificacao",
+    "calcular_altura_barra_evolucao_px",
+    "formatar_data_completa_br",
     "formatar_data_curta_br",
     "formatar_data_hora_br",
     "formatar_rotulo_promocao",

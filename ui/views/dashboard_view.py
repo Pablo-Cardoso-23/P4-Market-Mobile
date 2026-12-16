@@ -27,6 +27,7 @@ from ui.components.modal_detalhe_compra import (
     criar_dialogo_detalhe_compra,
     formatar_data_hora_br,
 )
+from ui.components.modal_evolucao_preco import criar_bottom_sheet_evolucao_preco
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
     ESPACAMENTO_LG,
@@ -193,6 +194,22 @@ class DashboardView(ft.Column):
             ),
         )
 
+        self._icone_evolucao_precos = ft.IconButton(
+            icon=ft.Icons.SHOW_CHART_ROUNDED,
+            icon_color=paleta.roxo_neon,
+            tooltip="Evolução de Preços",
+            width=ALTURA_ALVO_TOQUE_MINIMA,
+            height=ALTURA_ALVO_TOQUE_MINIMA,
+            on_click=self._ao_clicar_evolucao_precos,
+        )
+        self._botao_evolucao_precos = ft.Container(
+            content=self._icone_evolucao_precos,
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
+            border_radius=ft.BorderRadius.all(RAIO_CHIP),
+            data="botao_evolucao_precos",
+        )
+
         self._icone_exportar_csv = ft.IconButton(
             icon=ft.Icons.DOWNLOAD_ROUNDED,
             icon_color=paleta.roxo_neon,
@@ -247,6 +264,7 @@ class DashboardView(ft.Column):
                             ),
                             ft.Row(
                                 controls=[
+                                    self._botao_evolucao_precos,
                                     self._botao_exportar_csv,
                                     self._botao_configuracoes,
                                 ],
@@ -456,6 +474,9 @@ class DashboardView(ft.Column):
         self._cabecalho.bgcolor = paleta.bg_principal
         self._titulo_tela.color = paleta.texto_principal
         self._texto_subtitulo.color = paleta.texto_secundario
+        self._icone_evolucao_precos.icon_color = paleta.roxo_neon
+        self._botao_evolucao_precos.bgcolor = paleta.superficie_card
+        self._botao_evolucao_precos.border = ft.Border.all(1, paleta.borda_sutil)
         self._icone_exportar_csv.icon_color = paleta.roxo_neon
         self._botao_exportar_csv.bgcolor = paleta.superficie_card
         self._botao_exportar_csv.border = ft.Border.all(1, paleta.borda_sutil)
@@ -541,6 +562,100 @@ class DashboardView(ft.Column):
             return
         dialogo = self.construir_dialogo_detalhe(sessao)
         pagina.show_dialog(dialogo)
+
+    def construir_modal_evolucao_precos(
+        self,
+        produto_inicial: str | None = None,
+    ) -> ft.BottomSheet:
+        """Constroi o BottomSheet de Evolucao de Precos com a PaletaTema ativa."""
+        paleta_atual = obter_paleta_ativa()
+
+        def fechar_modal() -> None:
+            pagina = self._obter_pagina()
+            if pagina is not None:
+                pagina.pop_dialog()
+
+        return criar_bottom_sheet_evolucao_preco(
+            listar_produtos=lambda termo: (
+                self._repository.listar_produtos_com_historico(
+                    termo=termo,
+                    limite=20,
+                )
+            ),
+            listar_historico_produto=(
+                self._repository.listar_historico_preco_produto
+            ),
+            on_fechar=fechar_modal,
+            paleta=paleta_atual,
+            produto_inicial=produto_inicial,
+        )
+
+    def _abrir_evolucao_precos(
+        self,
+        produto_inicial: str | None = None,
+    ) -> None:
+        """Exibe o BottomSheet interativo de Evolucao de Precos na pagina."""
+        pagina = self._obter_pagina()
+        if pagina is None:
+            return
+        sheet = self.construir_modal_evolucao_precos(
+            produto_inicial=produto_inicial
+        )
+        pagina.show_dialog(sheet)
+
+    def _ao_clicar_evolucao_precos(self, _evento: ft.ControlEvent) -> None:
+        """Handler de clique nos atalhos de Evolucao de Precos do Dashboard."""
+        self._abrir_evolucao_precos()
+
+    def _criar_card_acao_evolucao_precos(self) -> ft.Container:
+        """Cria card compacto de 1 toque para abrir a analise de inflacao pessoal."""
+        paleta = obter_paleta_ativa()
+        return ft.Container(
+            content=ft.Row(
+                controls=[
+                    ft.Container(
+                        content=ft.Icon(
+                            ft.Icons.SHOW_CHART_ROUNDED,
+                            color=paleta.roxo_neon,
+                            size=22,
+                        ),
+                        width=40,
+                        height=40,
+                        bgcolor=paleta.roxo_suave_fundo,
+                        border_radius=ft.BorderRadius.all(RAIO_CHIP),
+                        alignment=ft.Alignment.CENTER,
+                    ),
+                    ft.Column(
+                        controls=[
+                            ft.Text(
+                                "Evolução de Preços",
+                                size=TAMANHO_CORPO,
+                                weight=ft.FontWeight.BOLD,
+                                color=paleta.texto_principal,
+                            ),
+                            ft.Text(
+                                "Inflação pessoal e menor preço por produto",
+                                size=TAMANHO_LEGENDA,
+                                color=paleta.texto_secundario,
+                            ),
+                        ],
+                        spacing=2,
+                        tight=True,
+                        expand=True,
+                    ),
+                    ft.Icon(
+                        ft.Icons.CHEVRON_RIGHT_ROUNDED,
+                        color=paleta.texto_secundario,
+                        size=22,
+                    ),
+                ],
+                spacing=ESPACAMENTO_SM,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            on_click=self._ao_clicar_evolucao_precos,
+            data="card_acao_evolucao_precos",
+            **obter_decoracao_card(paleta=paleta),
+        )
 
     def _criar_estado_vazio(self) -> ft.Container:
         """Constroi card orientativo quando nao ha compras salvas no periodo."""
@@ -937,6 +1052,7 @@ class DashboardView(ft.Column):
         controles_corpo.append(grade_kpis)
         controles_corpo.append(grafico)
         controles_corpo.append(grafico_categorias)
+        controles_corpo.append(self._criar_card_acao_evolucao_precos())
         controles_corpo.extend(cards_historico)
 
         self._lista_conteudo.controls = controles_corpo

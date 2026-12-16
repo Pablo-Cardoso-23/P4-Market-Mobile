@@ -11,6 +11,7 @@ from core.database import inicializar_banco, obter_conexao
 from models.item import (
     CategoriaItem,
     ItemCompra,
+    RegistroPrecoProduto,
     SugestaoProduto,
     TipoPromocao,
     TipoUnidadeItem,
@@ -98,6 +99,16 @@ def _converter_categoria_banco(valor_bruto: object) -> CategoriaItem:
         except ValueError:
             return CategoriaItem.OUTROS
     return CategoriaItem.OUTROS
+
+
+def _converter_unidade_banco(valor_bruto: object) -> TipoUnidadeItem:
+    """Converte valor da coluna unidade com fallback seguro para UNIDADE."""
+    if isinstance(valor_bruto, str) and valor_bruto.strip():
+        try:
+            return TipoUnidadeItem(valor_bruto.strip().upper())
+        except ValueError:
+            return TipoUnidadeItem.UNIDADE
+    return TipoUnidadeItem.UNIDADE
 
 
 def _mapear_item(linha: sqlite3.Row) -> ItemCompra:
@@ -869,6 +880,178 @@ class CompraRepository:
             vezes_comprado=len(linhas),
             categoria=_converter_categoria_banco(mais_recente["categoria"]),
         )
+
+    def listar_produtos_com_historico(
+        self,
+        termo: str = "",
+        limite: int = 20,
+    ) -> list[SugestaoProduto]:
+        """Lista produtos distintos presentes em sessoes com status SALVA.
+
+        Considera estritamente sessoes SALVA para consistencia analitica com o
+        Dashboard, ordenando por maior frequencia de compra (vezes_comprado DESC)
+        e uso mais recente. Quando 'termo' e informado, aplica filtro parcial
+        case-insensitive com escape seguro de '\\', '%' e '_'.
+
+        Args:
+            termo: Filtro textual opcional (vazio lista os mais comprados).
+            limite: Quantidade maxima de produtos retornados (padrao 20).
+
+        Returns:
+            Lista de SugestaoProduto ordenada por frequencia e recencia.
+        """
+        if (
+            not isinstance(termo, str)
+            or isinstance(limite, bool)
+            or not isinstance(limite, int)
+            or limite <= 0
+        ):
+            return []
+
+        termo_limpo = termo.strip()
+        with obter_conexao(self._caminho_banco) as conexao:
+            if termo_limpo:
+                padrao_like = f"%{_escapar_termo_like(termo_limpo.lower())}%"
+                cursor = conexao.execute(
+                    """
+                    SELECT
+                        i.id,
+                        i.nome,
+                        i.preco_unitario_centavos,
+                        i.categoria,
+                        COALESCE(s.data_fim, s.data_inicio) AS data_referencia
+                    FROM itens_compra AS i
+                    INNER JOIN sessoes_compra AS s
+                        ON s.id = i.sessao_id
+                    WHERE s.status = ?
+                      AND LOWER(i.nome) LIKE ? ESCAPE '\\'
+                    ORDER BY data_referencia DESC, i.id DESC;
+                    """,
+                    (StatusSessao.SALVA.value, padrao_like),
+                )
+            else:
+                cursor = conexao.execute(
+                    """
+                    SELECT
+                        i.id,
+                        i.nome,
+                        i.preco_unitario_centavos,
+                        i.categoria,
+                        COALESCE(s.data_fim, s.data_inicio) AS data_referencia
+                    FROM itens_compra AS i
+                    INNER JOIN sessoes_compra AS s
+                        ON s.id = i.sessao_id
+                    WHERE s.status = ?
+                    ORDER BY data_referencia DESC, i.id DESC;
+                    """,
+                    (StatusSessao.SALVA.value,),
+                )
+            linhas = cursor.fetchall()
+
+        if not linhas:
+            return []
+
+        agrupados: dict[str, dict[str, int | str]] = {}
+        for linha in linhas:
+            nome_original = str(linha["nome"]).strip()
+            chave = nome_original.lower()
+            preco = int(linha["preco_unitario_centavos"])
+            data_ref = str(linha["data_referencia"])
+            cat_ref = _converter_categoria_banco(linha["categoria"]).value
+
+            if chave not in agrupados:
+                agrupados[chave] = {
+                    "nome": nome_original,
+                    "ultimo_preco": preco,
+                    "menor_preco": preco,
+                    "ultima_data": data_ref,
+                    "vezes": 1,
+                    "categoria": cat_ref,
+                }
+            else:
+                registro = agrupados[chave]
+                registro["vezes"] = int(registro["vezes"]) + 1
+                if preco < int(registro["menor_preco"]):
+                    registro["menor_preco"] = preco
+
+        produtos = [
+            SugestaoProduto(
+                nome=str(dados["nome"]),
+                ultimo_preco_centavos=int(dados["ultimo_preco"]),
+                menor_preco_centavos=int(dados["menor_preco"]),
+                ultima_data_iso=str(dados["ultima_data"]),
+                vezes_comprado=int(dados["vezes"]),
+                categoria=_converter_categoria_banco(dados["categoria"]),
+            )
+            for dados in agrupados.values()
+        ]
+
+        # Desempate alfabetico estavel antes da ordenacao primaria DESC
+        produtos.sort(key=lambda p: p.nome.lower())
+        produtos.sort(
+            key=lambda p: (p.vezes_comprado, p.ultima_data_iso),
+            reverse=True,
+        )
+        return produtos[:limite]
+
+    def listar_historico_preco_produto(
+        self,
+        nome: str,
+    ) -> list[RegistroPrecoProduto]:
+        """Retorna a serie cronologica de precos de um produto em sessoes SALVA.
+
+        Args:
+            nome: Nome do produto (comparado case-insensitive com TRIM).
+
+        Returns:
+            Lista de RegistroPrecoProduto do registro mais antigo ao mais recente.
+        """
+        if not isinstance(nome, str) or not nome.strip():
+            return []
+
+        with obter_conexao(self._caminho_banco) as conexao:
+            cursor = conexao.execute(
+                """
+                SELECT
+                    i.id,
+                    i.sessao_id,
+                    i.nome,
+                    i.preco_unitario_centavos,
+                    i.unidade,
+                    s.estabelecimento,
+                    COALESCE(s.data_fim, s.data_inicio) AS data_referencia
+                FROM itens_compra AS i
+                INNER JOIN sessoes_compra AS s
+                    ON s.id = i.sessao_id
+                WHERE s.status = ?
+                  AND LOWER(TRIM(i.nome)) = LOWER(TRIM(?))
+                ORDER BY data_referencia ASC, i.id ASC;
+                """,
+                (StatusSessao.SALVA.value, nome.strip()),
+            )
+            linhas = cursor.fetchall()
+
+        registros: list[RegistroPrecoProduto] = []
+        for linha in linhas:
+            estab_bruto = linha["estabelecimento"]
+            estab_limpo = (
+                str(estab_bruto).strip()
+                if estab_bruto is not None and str(estab_bruto).strip()
+                else None
+            )
+            registros.append(
+                RegistroPrecoProduto(
+                    nome=str(linha["nome"]).strip(),
+                    preco_unitario_centavos=int(
+                        linha["preco_unitario_centavos"]
+                    ),
+                    unidade=_converter_unidade_banco(linha["unidade"]),
+                    data_iso=str(linha["data_referencia"]),
+                    estabelecimento=estab_limpo,
+                    sessao_id=int(linha["sessao_id"]),
+                )
+            )
+        return registros
 
 
 __all__ = [

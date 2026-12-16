@@ -465,12 +465,77 @@ class SugestaoProduto:
         object.__setattr__(self, "categoria", categoria_normalizada)
 
 
+@dataclass(frozen=True, slots=True)
+class RegistroPrecoProduto:
+    """Registro cronologico individual de preco pago por um produto em compra salva."""
+
+    nome: str
+    preco_unitario_centavos: int
+    unidade: TipoUnidadeItem
+    data_iso: str
+    estabelecimento: str | None = None
+    sessao_id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Valida integridade dos campos do registro historico de preco."""
+        if not isinstance(self.nome, str) or not self.nome.strip():
+            raise ErroValidacaoItem(
+                "O nome do produto no registro de preco nao pode ser vazio."
+            )
+        object.__setattr__(self, "nome", self.nome.strip())
+
+        preco = validar_inteiro_estrito(
+            self.preco_unitario_centavos, "preco_unitario_centavos"
+        )
+        if preco <= 0:
+            raise ErroValidacaoItem(
+                "O preco_unitario_centavos do registro deve ser maior que zero."
+            )
+
+        unidade_normalizada = converter_tipo_unidade(self.unidade)
+        object.__setattr__(self, "unidade", unidade_normalizada)
+
+        if not isinstance(self.data_iso, str) or not self.data_iso.strip():
+            raise ErroValidacaoItem(
+                "data_iso deve ser uma string ISO-8601 valida."
+            )
+        try:
+            datetime.fromisoformat(self.data_iso.strip())
+        except ValueError as erro:
+            raise ErroValidacaoItem(
+                f"Data ISO-8601 invalida no registro de preco: '{self.data_iso}'."
+            ) from erro
+        object.__setattr__(self, "data_iso", self.data_iso.strip())
+
+        if self.estabelecimento is not None:
+            if not isinstance(self.estabelecimento, str):
+                raise ErroValidacaoItem(
+                    "O estabelecimento do registro deve ser texto ou None."
+                )
+            estab_limpo = self.estabelecimento.strip()
+            object.__setattr__(
+                self,
+                "estabelecimento",
+                estab_limpo if estab_limpo else None,
+            )
+
+        if self.sessao_id is not None:
+            sessao_validada = validar_inteiro_estrito(
+                self.sessao_id, "sessao_id"
+            )
+            if sessao_validada <= 0:
+                raise ErroValidacaoItem(
+                    "O sessao_id do registro deve ser maior que zero."
+                )
+
+
 __all__ = [
     "CategoriaItem",
     "ErroParametroPromocao",
     "ErroValidacaoDominio",
     "ErroValidacaoItem",
     "ItemCompra",
+    "RegistroPrecoProduto",
     "ResultadoCalculoItem",
     "SugestaoProduto",
     "TipoPromocao",
