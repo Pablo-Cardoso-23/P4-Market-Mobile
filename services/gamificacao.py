@@ -117,6 +117,7 @@ def formatar_percentual_pt_br(percentual: Decimal) -> str:
 def avaliar_orcamento_atual(
     total_gasto_centavos: int,
     limite_centavos: int | None,
+    limiar_alerta: Decimal = LIMIAR_ALERTA_ORCAMENTO,
 ) -> StatusOrcamento:
     """Classifica o consumo atual do orcamento sem bloquear o registro da compra.
 
@@ -126,10 +127,21 @@ def avaliar_orcamento_atual(
     Args:
         total_gasto_centavos: Valor acumulado gasto na sessao ativa em centavos.
         limite_centavos: Limite de orcamento configurado em centavos, ou None.
+        limiar_alerta: Limiar em Decimal (ex.: Decimal('0.80')) a partir do qual
+            o orcamento entra em zona de atencao.
 
     Returns:
         Instancia imutavel de StatusOrcamento.
     """
+    if isinstance(limiar_alerta, bool) or not isinstance(limiar_alerta, Decimal):
+        raise ErroGamificacao(
+            "O parametro 'limiar_alerta' deve ser um Decimal."
+        )
+    if limiar_alerta <= _ZERO or limiar_alerta >= LIMIAR_LIMITE_ORCAMENTO:
+        raise ErroGamificacao(
+            "O parametro 'limiar_alerta' deve estar entre 0 e 1 (exclusivos)."
+        )
+
     gasto = _validar_centavos_nao_negativos(
         total_gasto_centavos, "total_gasto_centavos"
     )
@@ -209,7 +221,7 @@ def avaliar_orcamento_atual(
         )
 
     restante = limite - gasto
-    if razao_exata >= LIMIAR_ALERTA_ORCAMENTO:
+    if razao_exata >= limiar_alerta:
         return StatusOrcamento(
             nivel=NivelAlertaOrcamento.ATENCAO,
             percentual_consumido=percentual_consumido,

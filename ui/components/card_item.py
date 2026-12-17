@@ -8,22 +8,17 @@ import flet as ft
 
 from models.item import ItemCompra, TipoPromocao, TipoUnidadeItem
 from services.calculadora import formatar_brl, formatar_peso
+from services.categorias import obter_rotulo_categoria
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
-    BORDA_SUTIL,
     ESPACAMENTO_SM,
     ESPACAMENTO_XS,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_ECONOMIA,
-    STATUS_LIMITE,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
     obter_decoracao_card,
+    obter_paleta_ativa,
 )
 
 
@@ -71,11 +66,26 @@ class CardItemCarrinho(ft.Container):
             on_editar: Callback acionado ao tocar no botao de edicao.
             on_excluir: Callback acionado ao tocar no botao de exclusao.
         """
-        super().__init__(**obter_decoracao_card())
+        paleta = obter_paleta_ativa()
+        super().__init__(**obter_decoracao_card(paleta=paleta))
         self._item: ItemCompra = item
 
         rotulo_promo = formatar_rotulo_promocao(item)
-        controles_badges: list[ft.Control] = []
+        controles_badges: list[ft.Control] = [
+            ft.Container(
+                content=ft.Text(
+                    obter_rotulo_categoria(item.categoria),
+                    size=TAMANHO_LEGENDA - 1,
+                    weight=ft.FontWeight.W_600,
+                    color=paleta.texto_secundario,
+                ),
+                data="badge_categoria_item",
+                bgcolor=paleta.superficie_elevada,
+                border=ft.Border.all(1, paleta.borda_sutil),
+                border_radius=ft.BorderRadius.all(RAIO_CHIP),
+                padding=ft.Padding.symmetric(horizontal=8, vertical=3),
+            )
+        ]
         if rotulo_promo is not None:
             controles_badges.append(
                 ft.Container(
@@ -84,20 +94,20 @@ class CardItemCarrinho(ft.Container):
                             ft.Icon(
                                 ft.Icons.LOCAL_OFFER_OUTLINED,
                                 size=13,
-                                color=ROXO_NEON,
+                                color=paleta.roxo_neon,
                             ),
                             ft.Text(
                                 rotulo_promo,
                                 size=TAMANHO_LEGENDA,
                                 weight=ft.FontWeight.W_600,
-                                color=TEXTO_PRIMARIO,
+                                color=paleta.texto_principal,
                             ),
                         ],
                         spacing=4,
                         tight=True,
                     ),
-                    bgcolor=SUPERFICIE_ELEVADA,
-                    border=ft.Border.all(1, BORDA_SUTIL),
+                    bgcolor=paleta.superficie_elevada,
+                    border=ft.Border.all(1, paleta.borda_sutil),
                     border_radius=ft.BorderRadius.all(RAIO_CHIP),
                     padding=ft.Padding.symmetric(horizontal=8, vertical=4),
                 )
@@ -110,10 +120,10 @@ class CardItemCarrinho(ft.Container):
                         f"Economia {formatar_brl(item.economia_centavos)}",
                         size=TAMANHO_LEGENDA,
                         weight=ft.FontWeight.W_600,
-                        color=STATUS_ECONOMIA,
+                        color=paleta.status_economia,
                     ),
-                    bgcolor=SUPERFICIE_ELEVADA,
-                    border=ft.Border.all(1, STATUS_ECONOMIA),
+                    bgcolor=paleta.superficie_elevada,
+                    border=ft.Border.all(1, paleta.status_economia),
                     border_radius=ft.BorderRadius.all(RAIO_CHIP),
                     padding=ft.Padding.symmetric(horizontal=8, vertical=4),
                 )
@@ -142,14 +152,14 @@ class CardItemCarrinho(ft.Container):
                             item.nome,
                             size=TAMANHO_SUBTITULO,
                             weight=ft.FontWeight.W_600,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                             max_lines=2,
                             overflow=ft.TextOverflow.ELLIPSIS,
                         ),
                         ft.Text(
                             texto_preco_base,
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                     ],
                     spacing=2,
@@ -161,12 +171,12 @@ class CardItemCarrinho(ft.Container):
                             formatar_brl(item.subtotal_centavos),
                             size=TAMANHO_SUBTITULO + 1,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
                         ft.Text(
                             texto_volume,
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                     ],
                     horizontal_alignment=ft.CrossAxisAlignment.END,
@@ -186,13 +196,13 @@ class CardItemCarrinho(ft.Container):
                         ft.Icon(
                             ft.Icons.SCALE_ROUNDED,
                             size=15,
-                            color=ROXO_NEON,
+                            color=paleta.roxo_neon,
                         ),
                         ft.Text(
                             formatar_peso(item.peso_gramas),
                             size=TAMANHO_CORPO - 1,
                             weight=ft.FontWeight.W_600,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
                     ],
                     spacing=6,
@@ -200,8 +210,8 @@ class CardItemCarrinho(ft.Container):
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
                 data="badge_peso_item",
-                bgcolor=SUPERFICIE_ELEVADA,
-                border=ft.Border.all(1, BORDA_SUTIL),
+                bgcolor=paleta.superficie_elevada,
+                border=ft.Border.all(1, paleta.borda_sutil),
                 border_radius=ft.BorderRadius.all(RAIO_CHIP),
                 padding=ft.Padding.symmetric(horizontal=12, vertical=8),
             )
@@ -209,7 +219,9 @@ class CardItemCarrinho(ft.Container):
             botao_menos = ft.IconButton(
                 icon=ft.Icons.REMOVE,
                 icon_color=(
-                    TEXTO_PRIMARIO if item.quantidade > 1 else TEXTO_SECUNDARIO
+                    paleta.texto_principal
+                    if item.quantidade > 1
+                    else paleta.texto_secundario
                 ),
                 disabled=item.quantidade <= 1,
                 tooltip="Diminuir quantidade",
@@ -221,7 +233,7 @@ class CardItemCarrinho(ft.Container):
             )
             botao_mais = ft.IconButton(
                 icon=ft.Icons.ADD,
-                icon_color=ROXO_NEON,
+                icon_color=paleta.roxo_neon,
                 tooltip="Aumentar quantidade",
                 width=ALTURA_ALVO_TOQUE_MINIMA,
                 height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -238,7 +250,7 @@ class CardItemCarrinho(ft.Container):
                             str(item.quantidade),
                             size=TAMANHO_CORPO,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                             text_align=ft.TextAlign.CENTER,
                             width=28,
                         ),
@@ -248,8 +260,8 @@ class CardItemCarrinho(ft.Container):
                     tight=True,
                     vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 ),
-                bgcolor=SUPERFICIE_ELEVADA,
-                border=ft.Border.all(1, BORDA_SUTIL),
+                bgcolor=paleta.superficie_elevada,
+                border=ft.Border.all(1, paleta.borda_sutil),
                 border_radius=ft.BorderRadius.all(RAIO_CHIP),
             )
 
@@ -257,7 +269,7 @@ class CardItemCarrinho(ft.Container):
             controls=[
                 ft.IconButton(
                     icon=ft.Icons.EDIT_OUTLINED,
-                    icon_color=TEXTO_SECUNDARIO,
+                    icon_color=paleta.texto_secundario,
                     tooltip="Editar item",
                     width=ALTURA_ALVO_TOQUE_MINIMA,
                     height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -265,7 +277,7 @@ class CardItemCarrinho(ft.Container):
                 ),
                 ft.IconButton(
                     icon=ft.Icons.DELETE_OUTLINE,
-                    icon_color=STATUS_LIMITE,
+                    icon_color=paleta.status_limite,
                     tooltip="Excluir item",
                     width=ALTURA_ALVO_TOQUE_MINIMA,
                     height=ALTURA_ALVO_TOQUE_MINIMA,

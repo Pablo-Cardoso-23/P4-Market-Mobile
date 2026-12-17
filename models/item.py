@@ -39,6 +39,36 @@ class TipoUnidadeItem(StrEnum):
     QUILOGRAMA = "KG"
 
 
+class CategoriaItem(StrEnum):
+    """Categorias de classificacao de produtos de supermercado."""
+
+    MERCEARIA = "mercearia"
+    ACOUGUE = "acougue"
+    HORTIFRUTI = "hortifruti"
+    LATICINIOS = "laticinios"
+    PADARIA = "padaria"
+    BEBIDAS = "bebidas"
+    LIMPEZA = "limpeza"
+    HIGIENE = "higiene"
+    OUTROS = "outros"
+
+
+def converter_categoria_item(valor: object) -> CategoriaItem:
+    """Converte e valida um valor para o enum CategoriaItem."""
+    if isinstance(valor, CategoriaItem):
+        return valor
+    if isinstance(valor, str):
+        try:
+            return CategoriaItem(valor.strip().lower())
+        except ValueError as erro:
+            raise ErroValidacaoItem(
+                f"Categoria de item desconhecida: '{valor}'."
+            ) from erro
+    raise ErroValidacaoItem(
+        "A categoria do item deve ser uma instancia de CategoriaItem."
+    )
+
+
 def converter_tipo_unidade(valor: object) -> TipoUnidadeItem:
     """Converte e valida um valor para o enum TipoUnidadeItem."""
     if isinstance(valor, TipoUnidadeItem):
@@ -276,6 +306,7 @@ class ItemCompra:
     sessao_id: int | None = None
     unidade: TipoUnidadeItem = TipoUnidadeItem.UNIDADE
     peso_gramas: int | None = None
+    categoria: CategoriaItem = CategoriaItem.OUTROS
 
     def __post_init__(self) -> None:
         """Executa validacao rigorosa de todos os campos do item."""
@@ -380,6 +411,9 @@ class ItemCompra:
                     "O sessao_id do item deve ser maior que zero."
                 )
 
+        categoria_normalizada = converter_categoria_item(self.categoria)
+        object.__setattr__(self, "categoria", categoria_normalizada)
+
 
 @dataclass(frozen=True, slots=True)
 class SugestaoProduto:
@@ -390,6 +424,7 @@ class SugestaoProduto:
     menor_preco_centavos: int
     ultima_data_iso: str
     vezes_comprado: int
+    categoria: CategoriaItem = CategoriaItem.OUTROS
 
     def __post_init__(self) -> None:
         """Valida integridade dos dados historicos da sugestao."""
@@ -426,16 +461,86 @@ class SugestaoProduto:
                 "vezes_comprado deve ser maior que zero."
             )
 
+        categoria_normalizada = converter_categoria_item(self.categoria)
+        object.__setattr__(self, "categoria", categoria_normalizada)
+
+
+@dataclass(frozen=True, slots=True)
+class RegistroPrecoProduto:
+    """Registro cronologico individual de preco pago por um produto em compra salva."""
+
+    nome: str
+    preco_unitario_centavos: int
+    unidade: TipoUnidadeItem
+    data_iso: str
+    estabelecimento: str | None = None
+    sessao_id: int | None = None
+
+    def __post_init__(self) -> None:
+        """Valida integridade dos campos do registro historico de preco."""
+        if not isinstance(self.nome, str) or not self.nome.strip():
+            raise ErroValidacaoItem(
+                "O nome do produto no registro de preco nao pode ser vazio."
+            )
+        object.__setattr__(self, "nome", self.nome.strip())
+
+        preco = validar_inteiro_estrito(
+            self.preco_unitario_centavos, "preco_unitario_centavos"
+        )
+        if preco <= 0:
+            raise ErroValidacaoItem(
+                "O preco_unitario_centavos do registro deve ser maior que zero."
+            )
+
+        unidade_normalizada = converter_tipo_unidade(self.unidade)
+        object.__setattr__(self, "unidade", unidade_normalizada)
+
+        if not isinstance(self.data_iso, str) or not self.data_iso.strip():
+            raise ErroValidacaoItem(
+                "data_iso deve ser uma string ISO-8601 valida."
+            )
+        try:
+            datetime.fromisoformat(self.data_iso.strip())
+        except ValueError as erro:
+            raise ErroValidacaoItem(
+                f"Data ISO-8601 invalida no registro de preco: '{self.data_iso}'."
+            ) from erro
+        object.__setattr__(self, "data_iso", self.data_iso.strip())
+
+        if self.estabelecimento is not None:
+            if not isinstance(self.estabelecimento, str):
+                raise ErroValidacaoItem(
+                    "O estabelecimento do registro deve ser texto ou None."
+                )
+            estab_limpo = self.estabelecimento.strip()
+            object.__setattr__(
+                self,
+                "estabelecimento",
+                estab_limpo if estab_limpo else None,
+            )
+
+        if self.sessao_id is not None:
+            sessao_validada = validar_inteiro_estrito(
+                self.sessao_id, "sessao_id"
+            )
+            if sessao_validada <= 0:
+                raise ErroValidacaoItem(
+                    "O sessao_id do registro deve ser maior que zero."
+                )
+
 
 __all__ = [
+    "CategoriaItem",
     "ErroParametroPromocao",
     "ErroValidacaoDominio",
     "ErroValidacaoItem",
     "ItemCompra",
+    "RegistroPrecoProduto",
     "ResultadoCalculoItem",
     "SugestaoProduto",
     "TipoPromocao",
     "TipoUnidadeItem",
+    "converter_categoria_item",
     "converter_tipo_promocao",
     "converter_tipo_unidade",
     "extrair_leve_x_pague_y",

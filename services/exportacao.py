@@ -17,6 +17,7 @@ from models.item import (
 )
 from models.sessao import SessaoCompra
 from services.calculadora import formatar_brl, formatar_peso
+from services.categorias import obter_rotulo_categoria
 
 _PREFIXOS_FORMULA_CSV: Final[tuple[str, ...]] = ("=", "+", "-", "@", "\t", "\r")
 _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
@@ -27,7 +28,9 @@ _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
     "limite_brl",
     "total_gasto_brl",
     "total_economizado_brl",
+    "ajuste_caixa_brl",
     "item_nome",
+    "categoria",
     "quantidade",
     "unidade",
     "peso_gramas",
@@ -41,6 +44,15 @@ _COLUNAS_CSV_HISTORICO: Final[tuple[str, ...]] = (
 
 class ErroExportacao(ErroValidacaoDominio):
     """Excecao lancada quando os dados ou destino de exportacao sao invalidos."""
+
+
+def _formatar_ajuste_caixa_brl(ajuste_centavos: int) -> str:
+    """Formata o ajuste de caixa com sinal (+/-) quando diferente de zero."""
+    if ajuste_centavos < 0:
+        return f"-{formatar_brl(abs(ajuste_centavos))}"
+    if ajuste_centavos > 0:
+        return f"+{formatar_brl(ajuste_centavos)}"
+    return formatar_brl(0)
 
 
 def _formatar_data_hora_br(data_iso: str) -> str:
@@ -174,9 +186,17 @@ def gerar_resumo_texto_compra(
                 linha_item = f"{linha_item} ({', '.join(detalhes_promo)})"
             linhas.append(linha_item)
 
+    linhas.append("")
+    if sessao.ajuste_caixa_centavos < 0:
+        linhas.append(
+            f"Desconto no caixa: -{formatar_brl(abs(sessao.ajuste_caixa_centavos))}"
+        )
+    elif sessao.ajuste_caixa_centavos > 0:
+        linhas.append(
+            f"Acréscimo no caixa: +{formatar_brl(sessao.ajuste_caixa_centavos)}"
+        )
     linhas.extend(
         [
-            "",
             f"*Total Gasto:* {formatar_brl(sessao.total_gasto_centavos)}",
             f"*Economia em Promoções:* {formatar_brl(sessao.total_economizado_centavos)}",
         ]
@@ -239,6 +259,9 @@ def gerar_csv_historico(
         )
         total_gasto_brl = formatar_brl(sessao.total_gasto_centavos)
         total_economizado_brl = formatar_brl(sessao.total_economizado_centavos)
+        ajuste_caixa_brl = _formatar_ajuste_caixa_brl(
+            sessao.ajuste_caixa_centavos
+        )
 
         itens_sessao = (
             itens_por_sessao.get(sessao.id, []) if sessao.id is not None else []
@@ -254,6 +277,8 @@ def gerar_csv_historico(
                     limite_brl,
                     total_gasto_brl,
                     total_economizado_brl,
+                    ajuste_caixa_brl,
+                    "",
                     "",
                     "",
                     "",
@@ -289,7 +314,11 @@ def gerar_csv_historico(
                     limite_brl,
                     total_gasto_brl,
                     total_economizado_brl,
+                    ajuste_caixa_brl,
                     sanitizar_celula_csv(item.nome),
+                    sanitizar_celula_csv(
+                        obter_rotulo_categoria(item.categoria)
+                    ),
                     str(item.quantidade),
                     sanitizar_celula_csv(item.unidade.value),
                     peso_str,

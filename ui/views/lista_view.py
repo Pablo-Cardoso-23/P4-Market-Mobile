@@ -18,8 +18,6 @@ from repositories.lista_repository import ListaRepository
 from ui.components.modal_item import criar_bottom_sheet_item
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
-    BG_PRINCIPAL,
-    BORDA_SUTIL,
     ESPACAMENTO_LG,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
@@ -27,21 +25,15 @@ from ui.theme import (
     RAIO_BOTAO,
     RAIO_CARD,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_ECONOMIA,
-    STATUS_LIMITE,
-    SUPERFICIE_CARD,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
     TAMANHO_TITULO_SECAO,
     TAMANHO_TITULO_TELA,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
     gradiente_primario,
     obter_borda_campo_texto,
     obter_decoracao_card,
+    obter_paleta_ativa,
 )
 
 
@@ -70,23 +62,26 @@ class ListaView(ft.Column):
         )
         self._itens: list[ItemListaCompras] = []
 
+        paleta = obter_paleta_ativa()
+
         self._texto_progresso = ft.Text(
             "Anote os produtos antes de ir ao mercado",
             size=TAMANHO_LEGENDA,
-            color=TEXTO_SECUNDARIO,
+            color=paleta.texto_secundario,
         )
 
+        self._icone_limpar_comprados = ft.IconButton(
+            icon=ft.Icons.DELETE_SWEEP_ROUNDED,
+            icon_color=paleta.status_limite,
+            tooltip="Limpar itens comprados",
+            width=ALTURA_ALVO_TOQUE_MINIMA,
+            height=ALTURA_ALVO_TOQUE_MINIMA,
+            on_click=self._ao_limpar_comprados,
+        )
         self._botao_limpar_comprados = ft.Container(
-            content=ft.IconButton(
-                icon=ft.Icons.DELETE_SWEEP_ROUNDED,
-                icon_color=STATUS_LIMITE,
-                tooltip="Limpar itens comprados",
-                width=ALTURA_ALVO_TOQUE_MINIMA,
-                height=ALTURA_ALVO_TOQUE_MINIMA,
-                on_click=self._ao_limpar_comprados,
-            ),
-            bgcolor=SUPERFICIE_CARD,
-            border=ft.Border.all(1, BORDA_SUTIL),
+            content=self._icone_limpar_comprados,
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
             border_radius=ft.BorderRadius.all(RAIO_CHIP),
             visible=False,
             data="botao_limpar_comprados",
@@ -96,8 +91,8 @@ class ListaView(ft.Column):
             label="Adicionar item à lista",
             hint_text="Ex.: Leite integral, Café",
             max_length=TAMANHO_MAXIMO_NOME_LISTA,
-            border=obter_borda_campo_texto(),
-            color=TEXTO_PRIMARIO,
+            border=obter_borda_campo_texto(paleta=paleta),
+            color=paleta.texto_principal,
             on_submit=self._ao_submeter_rapido,
             expand=True,
             data="campo_nome_lista",
@@ -107,20 +102,21 @@ class ListaView(ft.Column):
             label="Obs. (opcional)",
             hint_text="Ex.: 2 caixas, sem lactose",
             max_length=TAMANHO_MAXIMO_OBSERVACAO_LISTA,
-            border=obter_borda_campo_texto(),
-            color=TEXTO_PRIMARIO,
+            border=obter_borda_campo_texto(paleta=paleta),
+            color=paleta.texto_principal,
             on_submit=self._ao_submeter_rapido,
             expand=True,
             data="campo_obs_lista",
         )
 
-        botao_incluir = ft.Container(
-            content=ft.Icon(
-                ft.Icons.ADD,
-                color=TEXTO_PRIMARIO,
-                size=22,
-            ),
-            gradient=gradiente_primario(),
+        self._icone_incluir = ft.Icon(
+            ft.Icons.ADD,
+            color=paleta.texto_sobre_primaria,
+            size=22,
+        )
+        self._botao_incluir = ft.Container(
+            content=self._icone_incluir,
+            gradient=gradiente_primario(paleta),
             border_radius=ft.BorderRadius.all(RAIO_BOTAO),
             width=ALTURA_ALVO_TOQUE_MINIMA,
             height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -130,11 +126,11 @@ class ListaView(ft.Column):
             data="botao_adicionar_lista",
         )
 
-        card_inclusao_rapida = ft.Container(
+        self._card_inclusao_rapida = ft.Container(
             content=ft.Column(
                 controls=[
                     ft.Row(
-                        controls=[self._campo_nome, botao_incluir],
+                        controls=[self._campo_nome, self._botao_incluir],
                         spacing=ESPACAMENTO_SM,
                         vertical_alignment=ft.CrossAxisAlignment.START,
                     ),
@@ -143,22 +139,24 @@ class ListaView(ft.Column):
                 spacing=ESPACAMENTO_SM,
                 tight=True,
             ),
-            **obter_decoracao_card(),
+            **obter_decoracao_card(paleta=paleta),
         )
 
-        cabecalho = ft.Container(
+        self._titulo_tela = ft.Text(
+            "Lista de Compras",
+            size=TAMANHO_TITULO_TELA,
+            weight=ft.FontWeight.BOLD,
+            color=paleta.texto_principal,
+        )
+
+        self._cabecalho = ft.Container(
             content=ft.Column(
                 controls=[
                     ft.Row(
                         controls=[
                             ft.Column(
                                 controls=[
-                                    ft.Text(
-                                        "Lista de Compras",
-                                        size=TAMANHO_TITULO_TELA,
-                                        weight=ft.FontWeight.BOLD,
-                                        color=TEXTO_PRIMARIO,
-                                    ),
+                                    self._titulo_tela,
                                     self._texto_progresso,
                                 ],
                                 spacing=2,
@@ -169,7 +167,7 @@ class ListaView(ft.Column):
                         alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                     ),
-                    card_inclusao_rapida,
+                    self._card_inclusao_rapida,
                 ],
                 spacing=ESPACAMENTO_SM,
                 tight=True,
@@ -180,7 +178,7 @@ class ListaView(ft.Column):
                 top=ESPACAMENTO_MD,
                 bottom=ESPACAMENTO_SM,
             ),
-            bgcolor=BG_PRINCIPAL,
+            bgcolor=paleta.bg_principal,
         )
 
         self._lista_cards = ft.ListView(
@@ -194,7 +192,7 @@ class ListaView(ft.Column):
             ),
         )
 
-        self.controls = [cabecalho, self._lista_cards]
+        self.controls = [self._cabecalho, self._lista_cards]
         self.recarregar(atualizar_tela=False)
 
     @property
@@ -211,6 +209,22 @@ class ListaView(ft.Column):
 
     def recarregar(self, atualizar_tela: bool = True) -> None:
         """Recarrega itens do SQLite, atualiza contadores e renderiza a lista."""
+        paleta = obter_paleta_ativa()
+        self._cabecalho.bgcolor = paleta.bg_principal
+        self._titulo_tela.color = paleta.texto_principal
+        self._texto_progresso.color = paleta.texto_secundario
+        self._icone_limpar_comprados.icon_color = paleta.status_limite
+        self._botao_limpar_comprados.bgcolor = paleta.superficie_card
+        self._botao_limpar_comprados.border = ft.Border.all(1, paleta.borda_sutil)
+        self._campo_nome.border = obter_borda_campo_texto(paleta=paleta)
+        self._campo_nome.color = paleta.texto_principal
+        self._campo_obs.border = obter_borda_campo_texto(paleta=paleta)
+        self._campo_obs.color = paleta.texto_principal
+        self._icone_incluir.color = paleta.texto_sobre_primaria
+        self._botao_incluir.gradient = gradiente_primario(paleta)
+        self._card_inclusao_rapida.bgcolor = paleta.superficie_card
+        self._card_inclusao_rapida.border = ft.Border.all(1, paleta.borda_sutil)
+
         self._itens = self._lista_repository.listar_itens()
         total = len(self._itens)
         comprados = [i for i in self._itens if i.comprado]
@@ -240,7 +254,7 @@ class ListaView(ft.Column):
                             f"Já no carrinho ({len(comprados)})",
                             size=TAMANHO_LEGENDA,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                         padding=ft.Padding.only(top=ESPACAMENTO_SM),
                     )
@@ -370,12 +384,13 @@ class ListaView(ft.Column):
 
     def _criar_card_pendente(self, item: ItemListaCompras) -> ft.Container:
         """Constroi card ergonomico para um item pendente da lista."""
+        paleta = obter_paleta_ativa()
         bloco_textos: list[ft.Control] = [
             ft.Text(
                 item.nome,
                 size=TAMANHO_SUBTITULO,
                 weight=ft.FontWeight.W_600,
-                color=TEXTO_PRIMARIO,
+                color=paleta.texto_principal,
                 max_lines=2,
                 overflow=ft.TextOverflow.ELLIPSIS,
             )
@@ -385,7 +400,7 @@ class ListaView(ft.Column):
                 ft.Text(
                     item.observacao,
                     size=TAMANHO_LEGENDA,
-                    color=TEXTO_SECUNDARIO,
+                    color=paleta.texto_secundario,
                     max_lines=1,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 )
@@ -397,13 +412,13 @@ class ListaView(ft.Column):
                     ft.Icon(
                         ft.Icons.ADD_SHOPPING_CART_ROUNDED,
                         size=18,
-                        color=ROXO_NEON,
+                        color=paleta.roxo_neon,
                     ),
                     ft.Text(
                         "No carrinho",
                         size=TAMANHO_LEGENDA,
                         weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRIMARIO,
+                        color=paleta.texto_principal,
                     ),
                 ],
                 spacing=5,
@@ -412,8 +427,8 @@ class ListaView(ft.Column):
             ),
             data=f"enviar_carrinho:{item.id}",
             height=ALTURA_ALVO_TOQUE_MINIMA,
-            bgcolor=SUPERFICIE_ELEVADA,
-            border=ft.Border.all(1, ROXO_NEON),
+            bgcolor=paleta.superficie_elevada,
+            border=ft.Border.all(1, paleta.roxo_neon),
             border_radius=ft.BorderRadius.all(RAIO_CHIP),
             padding=ft.Padding.symmetric(horizontal=10),
             alignment=ft.Alignment.CENTER,
@@ -426,7 +441,7 @@ class ListaView(ft.Column):
                 controls=[
                     ft.IconButton(
                         icon=ft.Icons.RADIO_BUTTON_UNCHECKED_ROUNDED,
-                        icon_color=ROXO_NEON,
+                        icon_color=paleta.roxo_neon,
                         tooltip="Marcar como comprado",
                         width=ALTURA_ALVO_TOQUE_MINIMA,
                         height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -442,7 +457,7 @@ class ListaView(ft.Column):
                     botao_enviar_carrinho,
                     ft.IconButton(
                         icon=ft.Icons.DELETE_OUTLINE,
-                        icon_color=STATUS_LIMITE,
+                        icon_color=paleta.status_limite,
                         tooltip="Remover da lista",
                         width=ALTURA_ALVO_TOQUE_MINIMA,
                         height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -452,16 +467,17 @@ class ListaView(ft.Column):
                 spacing=ESPACAMENTO_XS,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
-            **obter_decoracao_card(),
+            **obter_decoracao_card(paleta=paleta),
         )
 
     def _criar_card_comprado(self, item: ItemListaCompras) -> ft.Container:
         """Constroi card discreto (riscado e esmaecido) para item ja comprado."""
+        paleta = obter_paleta_ativa()
         bloco_textos: list[ft.Control] = [
             ft.Text(
                 item.nome,
                 size=TAMANHO_CORPO,
-                color=TEXTO_SECUNDARIO,
+                color=paleta.texto_secundario,
                 style=ft.TextStyle(
                     decoration=ft.TextDecoration.LINE_THROUGH,
                 ),
@@ -474,7 +490,7 @@ class ListaView(ft.Column):
                 ft.Text(
                     item.observacao,
                     size=TAMANHO_LEGENDA - 1,
-                    color=TEXTO_SECUNDARIO,
+                    color=paleta.texto_secundario,
                     max_lines=1,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 )
@@ -485,7 +501,7 @@ class ListaView(ft.Column):
                 controls=[
                     ft.IconButton(
                         icon=ft.Icons.CHECK_CIRCLE_ROUNDED,
-                        icon_color=STATUS_ECONOMIA,
+                        icon_color=paleta.status_economia,
                         tooltip="Desmarcar item",
                         width=ALTURA_ALVO_TOQUE_MINIMA,
                         height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -500,7 +516,7 @@ class ListaView(ft.Column):
                     ),
                     ft.IconButton(
                         icon=ft.Icons.DELETE_OUTLINE,
-                        icon_color=TEXTO_SECUNDARIO,
+                        icon_color=paleta.texto_secundario,
                         tooltip="Remover da lista",
                         width=ALTURA_ALVO_TOQUE_MINIMA,
                         height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -511,11 +527,12 @@ class ListaView(ft.Column):
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
             ),
             opacity=0.68,
-            **obter_decoracao_card(),
+            **obter_decoracao_card(paleta=paleta),
         )
 
     def _criar_estado_vazio(self) -> ft.Container:
         """Constroi o card exibido quando a lista de compras previa esta vazia."""
+        paleta = obter_paleta_ativa()
         return ft.Container(
             content=ft.Column(
                 controls=[
@@ -523,35 +540,35 @@ class ListaView(ft.Column):
                         content=ft.Icon(
                             ft.Icons.CHECKLIST_ROUNDED,
                             size=42,
-                            color=ROXO_NEON,
+                            color=paleta.roxo_neon,
                         ),
                         width=76,
                         height=76,
                         border_radius=ft.BorderRadius.all(38),
-                        bgcolor=SUPERFICIE_ELEVADA,
-                        border=ft.Border.all(1, BORDA_SUTIL),
+                        bgcolor=paleta.superficie_elevada,
+                        border=ft.Border.all(1, paleta.borda_sutil),
                         alignment=ft.Alignment.CENTER,
                     ),
                     ft.Text(
                         "Sua lista está vazia",
                         size=TAMANHO_TITULO_SECAO,
                         weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRIMARIO,
+                        color=paleta.texto_principal,
                         text_align=ft.TextAlign.CENTER,
                     ),
                     ft.Text(
                         "Planeje sua compra em casa adicionando os itens acima. "
                         "No mercado, toque em No carrinho para registrar o preço.",
                         size=TAMANHO_CORPO,
-                        color=TEXTO_SECUNDARIO,
+                        color=paleta.texto_secundario,
                         text_align=ft.TextAlign.CENTER,
                     ),
                 ],
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 spacing=ESPACAMENTO_SM,
             ),
-            bgcolor=SUPERFICIE_CARD,
-            border=ft.Border.all(1, BORDA_SUTIL),
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
             border_radius=ft.BorderRadius.all(RAIO_CARD),
             padding=ft.Padding.all(ESPACAMENTO_LG),
             margin=ft.Margin.only(top=ESPACAMENTO_MD),

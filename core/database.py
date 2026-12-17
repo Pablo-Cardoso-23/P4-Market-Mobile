@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS sessoes_compra (
     total_gasto_centavos INTEGER NOT NULL DEFAULT 0,
     total_economizado_centavos INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL,
-    estabelecimento TEXT
+    estabelecimento TEXT,
+    ajuste_caixa_centavos INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS itens_compra (
     economia_centavos INTEGER NOT NULL,
     unidade TEXT NOT NULL DEFAULT 'UN',
     peso_gramas INTEGER,
+    categoria TEXT NOT NULL DEFAULT 'outros',
     FOREIGN KEY (sessao_id) REFERENCES sessoes_compra(id) ON DELETE CASCADE
 );
 """
@@ -67,6 +69,13 @@ CREATE TABLE IF NOT EXISTS itens_lista_compras (
 _SQL_CRIAR_INDICE_LISTA_COMPRADO: Final[str] = """
 CREATE INDEX IF NOT EXISTS idx_itens_lista_compras_comprado_id
 ON itens_lista_compras (comprado, id);
+"""
+
+_SQL_CRIAR_TABELA_CONFIGURACOES: Final[str] = """
+CREATE TABLE IF NOT EXISTS configuracoes (
+    chave TEXT PRIMARY KEY,
+    valor TEXT NOT NULL
+);
 """
 
 
@@ -184,6 +193,11 @@ def _migrar_schema_sessoes(conexao: sqlite3.Connection) -> None:
         conexao.execute(
             "ALTER TABLE sessoes_compra ADD COLUMN estabelecimento TEXT;"
         )
+    if "ajuste_caixa_centavos" not in colunas:
+        conexao.execute(
+            "ALTER TABLE sessoes_compra "
+            "ADD COLUMN ajuste_caixa_centavos INTEGER NOT NULL DEFAULT 0;"
+        )
 
 
 def _migrar_schema_itens(conexao: sqlite3.Connection) -> None:
@@ -200,6 +214,11 @@ def _migrar_schema_itens(conexao: sqlite3.Connection) -> None:
         conexao.execute(
             "ALTER TABLE itens_compra ADD COLUMN peso_gramas INTEGER;"
         )
+    if "categoria" not in colunas:
+        conexao.execute(
+            "ALTER TABLE itens_compra "
+            "ADD COLUMN categoria TEXT NOT NULL DEFAULT 'outros';"
+        )
 
 
 def inicializar_banco(caminho_banco: Path | str | None = None) -> None:
@@ -214,6 +233,7 @@ def inicializar_banco(caminho_banco: Path | str | None = None) -> None:
         conexao.execute(_SQL_CRIAR_TABELA_ITENS)
         _migrar_schema_itens(conexao)
         conexao.execute(_SQL_CRIAR_TABELA_LISTA_COMPRAS)
+        conexao.execute(_SQL_CRIAR_TABELA_CONFIGURACOES)
         conexao.execute(_SQL_CRIAR_INDICE_ITENS_SESSAO)
         conexao.execute(_SQL_CRIAR_INDICE_SESSOES_STATUS)
         conexao.execute(_SQL_CRIAR_INDICE_LISTA_COMPRADO)

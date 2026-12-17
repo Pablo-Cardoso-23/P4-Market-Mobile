@@ -22,24 +22,18 @@ from services.comparador import (
 )
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
-    BORDA_SUTIL,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
     RAIO_BOTAO,
     RAIO_CARD,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_ECONOMIA,
-    SUPERFICIE_CARD,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
     TAMANHO_TITULO_SECAO,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
     gradiente_primario,
     obter_borda_campo_texto,
+    obter_paleta_ativa,
 )
 
 _FAMILIAS_UNIDADES: Final[dict[str, tuple[str, list[UnidadeMedida]]]] = {
@@ -117,6 +111,7 @@ def criar_bottom_sheet_comparador(
     Returns:
         Instancia de ft.BottomSheet pronta para page.show_dialog.
     """
+    paleta = obter_paleta_ativa()
     familia_atual: list[str] = ["MASSA"]
     unidade_a: list[UnidadeMedida] = [UnidadeMedida.G]
     unidade_b: list[UnidadeMedida] = [UnidadeMedida.KG]
@@ -124,7 +119,7 @@ def criar_bottom_sheet_comparador(
     sombra_pill_ativa = ft.BoxShadow(
         spread_radius=0,
         blur_radius=10,
-        color=ft.Colors.with_opacity(0.28, ROXO_NEON),
+        color=ft.Colors.with_opacity(0.28, paleta.roxo_neon),
         offset=ft.Offset(0, 0),
     )
 
@@ -137,16 +132,16 @@ def criar_bottom_sheet_comparador(
         hint_text="0,00",
         prefix="R$ ",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         expand=True,
     )
     campo_qtd_a = ft.TextField(
         label="Quantidade",
         hint_text="Ex.: 800",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         expand=True,
     )
 
@@ -155,16 +150,16 @@ def criar_bottom_sheet_comparador(
         hint_text="0,00",
         prefix="R$ ",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         expand=True,
     )
     campo_qtd_b = ft.TextField(
         label="Quantidade",
         hint_text="Ex.: 1,2",
         keyboard_type=ft.KeyboardType.NUMBER,
-        border=obter_borda_campo_texto(),
-        color=TEXTO_PRIMARIO,
+        border=obter_borda_campo_texto(paleta=paleta),
+        color=paleta.texto_principal,
         expand=True,
     )
 
@@ -173,10 +168,10 @@ def criar_bottom_sheet_comparador(
             "Mais econômica",
             size=TAMANHO_LEGENDA - 1,
             weight=ft.FontWeight.BOLD,
-            color=STATUS_ECONOMIA,
+            color=paleta.status_economia,
         ),
-        bgcolor=SUPERFICIE_CARD,
-        border=ft.Border.all(1, STATUS_ECONOMIA),
+        bgcolor=paleta.superficie_card,
+        border=ft.Border.all(1, paleta.status_economia),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.symmetric(horizontal=8, vertical=3),
         visible=False,
@@ -186,10 +181,10 @@ def criar_bottom_sheet_comparador(
             "Mais econômica",
             size=TAMANHO_LEGENDA - 1,
             weight=ft.FontWeight.BOLD,
-            color=STATUS_ECONOMIA,
+            color=paleta.status_economia,
         ),
-        bgcolor=SUPERFICIE_CARD,
-        border=ft.Border.all(1, STATUS_ECONOMIA),
+        bgcolor=paleta.superficie_card,
+        border=ft.Border.all(1, paleta.status_economia),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.symmetric(horizontal=8, vertical=3),
         visible=False,
@@ -206,7 +201,7 @@ def criar_bottom_sheet_comparador(
                                     "Opção A",
                                     size=TAMANHO_SUBTITULO,
                                     weight=ft.FontWeight.BOLD,
-                                    color=TEXTO_PRIMARIO,
+                                    color=paleta.texto_principal,
                                 ),
                                 badge_vencedora_a,
                             ],
@@ -226,8 +221,8 @@ def criar_bottom_sheet_comparador(
             spacing=ESPACAMENTO_SM,
             tight=True,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(12),
         animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
@@ -244,7 +239,7 @@ def criar_bottom_sheet_comparador(
                                     "Opção B",
                                     size=TAMANHO_SUBTITULO,
                                     weight=ft.FontWeight.BOLD,
-                                    color=TEXTO_PRIMARIO,
+                                    color=paleta.texto_principal,
                                 ),
                                 badge_vencedora_b,
                             ],
@@ -264,8 +259,8 @@ def criar_bottom_sheet_comparador(
             spacing=ESPACAMENTO_SM,
             tight=True,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(12),
         animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
@@ -275,12 +270,12 @@ def criar_bottom_sheet_comparador(
         "Preencha preço e quantidade das duas opções para comparar.",
         size=TAMANHO_CORPO,
         weight=ft.FontWeight.W_600,
-        color=TEXTO_SECUNDARIO,
+        color=paleta.texto_secundario,
     )
     texto_detalhe_precos = ft.Text(
         "",
         size=TAMANHO_LEGENDA,
-        color=TEXTO_SECUNDARIO,
+        color=paleta.texto_secundario,
         visible=False,
     )
     card_resultado = ft.Container(
@@ -289,8 +284,8 @@ def criar_bottom_sheet_comparador(
             spacing=4,
             tight=True,
         ),
-        bgcolor=SUPERFICIE_ELEVADA,
-        border=ft.Border.all(1, BORDA_SUTIL),
+        bgcolor=paleta.superficie_elevada,
+        border=ft.Border.all(1, paleta.borda_sutil),
         border_radius=ft.BorderRadius.all(RAIO_CHIP),
         padding=ft.Padding.all(ESPACAMENTO_MD),
         animate=ft.Animation(180, ft.AnimationCurve.EASE_OUT),
@@ -306,13 +301,13 @@ def criar_bottom_sheet_comparador(
         if resultado is None:
             badge_vencedora_a.visible = False
             badge_vencedora_b.visible = False
-            card_opcao_a.border = ft.Border.all(1, BORDA_SUTIL)
-            card_opcao_b.border = ft.Border.all(1, BORDA_SUTIL)
-            card_resultado.border = ft.Border.all(1, BORDA_SUTIL)
+            card_opcao_a.border = ft.Border.all(1, paleta.borda_sutil)
+            card_opcao_b.border = ft.Border.all(1, paleta.borda_sutil)
+            card_resultado.border = ft.Border.all(1, paleta.borda_sutil)
             texto_resumo.value = (
                 "Preencha preço e quantidade das duas opções para comparar."
             )
-            texto_resumo.color = TEXTO_SECUNDARIO
+            texto_resumo.color = paleta.texto_secundario
             texto_detalhe_precos.value = ""
             texto_detalhe_precos.visible = False
             return
@@ -323,15 +318,17 @@ def criar_bottom_sheet_comparador(
         badge_vencedora_b.visible = venceu_b
         card_opcao_a.border = ft.Border.all(
             1.5 if venceu_a else 1,
-            STATUS_ECONOMIA if venceu_a else BORDA_SUTIL,
+            paleta.status_economia if venceu_a else paleta.borda_sutil,
         )
         card_opcao_b.border = ft.Border.all(
             1.5 if venceu_b else 1,
-            STATUS_ECONOMIA if venceu_b else BORDA_SUTIL,
+            paleta.status_economia if venceu_b else paleta.borda_sutil,
         )
 
         cor_destaque = (
-            STATUS_ECONOMIA if resultado.vencedora is not None else ROXO_NEON
+            paleta.status_economia
+            if resultado.vencedora is not None
+            else paleta.roxo_neon
         )
         card_resultado.border = ft.Border.all(1.5, cor_destaque)
         texto_resumo.value = resultado.resumo_texto
@@ -438,13 +435,13 @@ def criar_bottom_sheet_comparador(
                     _ROTULO_UNIDADE_CURTO[un],
                     size=TAMANHO_LEGENDA,
                     weight=ft.FontWeight.BOLD if ativa else ft.FontWeight.W_500,
-                    color=TEXTO_PRIMARIO if ativa else TEXTO_SECUNDARIO,
+                    color=paleta.texto_principal if ativa else paleta.texto_secundario,
                 ),
                 data=f"{prefixo_data}:{un.value}",
-                bgcolor="#2A1245" if ativa else SUPERFICIE_CARD,
+                bgcolor=paleta.roxo_suave_fundo if ativa else paleta.superficie_card,
                 border=ft.Border.all(
                     1.5 if ativa else 1,
-                    ROXO_NEON if ativa else BORDA_SUTIL,
+                    paleta.roxo_neon if ativa else paleta.borda_sutil,
                 ),
                 border_radius=ft.BorderRadius.all(10),
                 padding=ft.Padding.symmetric(horizontal=12, vertical=6),
@@ -458,13 +455,15 @@ def criar_bottom_sheet_comparador(
     def _atualizar_estilos_familia() -> None:
         for chave, (pill, texto) in pills_familia.items():
             ativa = chave == familia_atual[0]
-            pill.bgcolor = "#2A1245" if ativa else SUPERFICIE_CARD
+            pill.bgcolor = paleta.roxo_suave_fundo if ativa else paleta.superficie_card
             pill.border = ft.Border.all(
                 1.5 if ativa else 1,
-                ROXO_NEON if ativa else BORDA_SUTIL,
+                paleta.roxo_neon if ativa else paleta.borda_sutil,
             )
             pill.shadow = sombra_pill_ativa if ativa else None
-            texto.color = TEXTO_PRIMARIO if ativa else TEXTO_SECUNDARIO
+            texto.color = (
+                paleta.texto_principal if ativa else paleta.texto_secundario
+            )
             texto.weight = ft.FontWeight.BOLD if ativa else ft.FontWeight.W_500
 
     def selecionar_familia(nova_familia: str) -> None:
@@ -490,7 +489,7 @@ def criar_bottom_sheet_comparador(
         texto_fam = ft.Text(
             rotulo_fam,
             size=TAMANHO_LEGENDA,
-            color=TEXTO_SECUNDARIO,
+            color=paleta.texto_secundario,
             text_align=ft.TextAlign.CENTER,
             max_lines=1,
             overflow=ft.TextOverflow.ELLIPSIS,
@@ -521,8 +520,8 @@ def criar_bottom_sheet_comparador(
         height=ALTURA_ALVO_TOQUE_MINIMA,
         on_click=limpar_campos,
         style=ft.ButtonStyle(
-            color=TEXTO_SECUNDARIO,
-            side=ft.BorderSide(1, BORDA_SUTIL),
+            color=paleta.texto_secundario,
+            side=ft.BorderSide(1, paleta.borda_sutil),
             shape=ft.RoundedRectangleBorder(radius=RAIO_BOTAO),
         ),
     )
@@ -532,10 +531,10 @@ def criar_bottom_sheet_comparador(
             "Fechar",
             size=TAMANHO_CORPO,
             weight=ft.FontWeight.BOLD,
-            color=TEXTO_PRIMARIO,
+            color=paleta.texto_sobre_primaria,
             text_align=ft.TextAlign.CENTER,
         ),
-        gradient=gradiente_primario(),
+        gradient=gradiente_primario(paleta),
         border_radius=ft.BorderRadius.all(RAIO_BOTAO),
         height=ALTURA_ALVO_TOQUE_MINIMA,
         alignment=ft.Alignment.CENTER,
@@ -552,12 +551,12 @@ def criar_bottom_sheet_comparador(
                             "Qual compensa mais?",
                             size=TAMANHO_TITULO_SECAO,
                             weight=ft.FontWeight.BOLD,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                         ),
                         ft.Text(
                             "Compare duas embalagens pelo preço unitário equivalente",
                             size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
+                            color=paleta.texto_secundario,
                         ),
                     ],
                     spacing=2,
@@ -581,7 +580,7 @@ def criar_bottom_sheet_comparador(
             top=ESPACAMENTO_SM,
             bottom=ESPACAMENTO_MD + 8,
         ),
-        bgcolor=SUPERFICIE_CARD,
+        bgcolor=paleta.superficie_card,
         border_radius=ft.BorderRadius.only(
             top_left=RAIO_CARD,
             top_right=RAIO_CARD,
@@ -593,7 +592,7 @@ def criar_bottom_sheet_comparador(
         show_drag_handle=True,
         scrollable=True,
         use_safe_area=True,
-        bgcolor=SUPERFICIE_CARD,
+        bgcolor=paleta.superficie_card,
     )
     return sheet
 

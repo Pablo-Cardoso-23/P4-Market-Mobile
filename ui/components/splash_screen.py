@@ -9,20 +9,13 @@ from typing import Final
 import flet as ft
 
 from ui.theme import (
-    BG_PRINCIPAL,
-    BORDA_SUTIL,
     ESPACAMENTO_LG,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
-    ROXO_NEON,
-    ROXO_PRIMARIO,
-    SUPERFICIE_CARD,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
-    TEXTO_TERCIARIO,
     gradiente_primario,
+    obter_paleta_ativa,
 )
 
 DURACAO_PADRAO_SPLASH_MS: Final[int] = 1850
@@ -51,17 +44,18 @@ class SplashScreenP4Market(ft.Container):
         self._on_concluir: Callable[[], None] = on_concluir
         self._duracao_total_ms: int = duracao_total_ms
         self._concluida: bool = False
+        paleta = obter_paleta_ativa()
 
         self._sombra_inicial = ft.BoxShadow(
             spread_radius=2,
             blur_radius=22,
-            color=ROXO_NEON,
+            color=paleta.roxo_neon,
             offset=ft.Offset(0, 0),
         )
         self._sombra_pulso = ft.BoxShadow(
             spread_radius=7,
             blur_radius=38,
-            color=ROXO_NEON,
+            color=paleta.roxo_neon,
             offset=ft.Offset(0, 0),
         )
 
@@ -69,13 +63,13 @@ class SplashScreenP4Market(ft.Container):
             content=ft.Icon(
                 ft.Icons.SHOPPING_CART_ROUNDED,
                 size=54,
-                color=TEXTO_PRIMARIO,
+                color=paleta.texto_sobre_primaria,
             ),
             width=112,
             height=112,
             border_radius=ft.BorderRadius.all(56),
-            gradient=gradiente_primario(),
-            border=ft.Border.all(2, ROXO_NEON),
+            gradient=gradiente_primario(paleta),
+            border=ft.Border.all(2, paleta.roxo_neon),
             shadow=self._sombra_inicial,
             alignment=ft.Alignment.CENTER,
             offset=ft.Offset(-0.6, 0),
@@ -94,14 +88,14 @@ class SplashScreenP4Market(ft.Container):
                         "P4 MARKET",
                         size=32,
                         weight=ft.FontWeight.BOLD,
-                        color=TEXTO_PRIMARIO,
+                        color=paleta.texto_principal,
                         text_align=ft.TextAlign.CENTER,
                         style=ft.TextStyle(letter_spacing=4),
                     ),
                     ft.Text(
                         "Compras inteligentes, controle real",
                         size=TAMANHO_CORPO,
-                        color=TEXTO_SECUNDARIO,
+                        color=paleta.texto_secundario,
                         text_align=ft.TextAlign.CENTER,
                     ),
                 ],
@@ -118,7 +112,7 @@ class SplashScreenP4Market(ft.Container):
         self._preenchimento_barra = ft.Container(
             width=0,
             height=6,
-            gradient=gradiente_primario(),
+            gradient=gradiente_primario(paleta),
             border_radius=ft.BorderRadius.all(6),
             animate=ft.Animation(500, ft.AnimationCurve.EASE_OUT_CUBIC),
         )
@@ -127,8 +121,8 @@ class SplashScreenP4Market(ft.Container):
             content=self._preenchimento_barra,
             width=LARGURA_BARRA_ENERGIA_PX,
             height=6,
-            bgcolor=SUPERFICIE_CARD,
-            border=ft.Border.all(1, BORDA_SUTIL),
+            bgcolor=paleta.superficie_card,
+            border=ft.Border.all(1, paleta.borda_sutil),
             border_radius=ft.BorderRadius.all(6),
             alignment=ft.Alignment.CENTER_LEFT,
             opacity=0.0,
@@ -138,7 +132,7 @@ class SplashScreenP4Market(ft.Container):
         dica_pular = ft.Text(
             "Toque em qualquer lugar para pular",
             size=TAMANHO_LEGENDA,
-            color=TEXTO_TERCIARIO,
+            color=paleta.texto_secundario,
             text_align=ft.TextAlign.CENTER,
         )
 
@@ -161,15 +155,18 @@ class SplashScreenP4Market(ft.Container):
             expand=True,
         )
 
+        cor_centro_gradiente = (
+            paleta.roxo_primario if paleta.eh_escuro else paleta.roxo_suave_fundo
+        )
         super().__init__(
             content=conteudo_central,
             expand=True,
             alignment=ft.Alignment.CENTER,
-            bgcolor=BG_PRINCIPAL,
+            bgcolor=paleta.bg_principal,
             gradient=ft.RadialGradient(
                 center=ft.Alignment.CENTER,
                 radius=1.1,
-                colors=[ROXO_PRIMARIO, BG_PRINCIPAL],
+                colors=[cor_centro_gradiente, paleta.bg_principal],
                 stops=[0.0, 0.72],
             ),
             opacity=1.0,

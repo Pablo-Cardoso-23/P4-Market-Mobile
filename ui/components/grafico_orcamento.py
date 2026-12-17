@@ -12,22 +12,16 @@ from models.sessao import SessaoCompra
 from services.calculadora import formatar_brl
 from services.gamificacao import avaliar_orcamento_atual
 from ui.theme import (
-    BORDA_SUTIL,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
+    PaletaTema,
     RAIO_CHIP,
-    ROXO_NEON,
-    ROXO_PRIMARIO,
-    STATUS_ALERTA,
-    STATUS_ECONOMIA,
-    STATUS_LIMITE,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
+    adaptar_cor_status,
     obter_decoracao_card,
+    obter_paleta_ativa,
 )
 
 MAXIMO_COMPRAS_GRAFICO: Final[int] = 6
@@ -106,7 +100,12 @@ def calcular_alturas_grafico(
     return resultado
 
 
-def _item_legenda(cor: str, texto: str, borda: str | None = None) -> ft.Row:
+def _item_legenda(
+    cor: str,
+    texto: str,
+    paleta: PaletaTema,
+    borda: str | None = None,
+) -> ft.Row:
     """Constroi indicador circular e rotulo para a legenda do grafico."""
     return ft.Row(
         controls=[
@@ -117,7 +116,7 @@ def _item_legenda(cor: str, texto: str, borda: str | None = None) -> ft.Row:
                 bgcolor=cor,
                 border=ft.Border.all(1, borda) if borda else None,
             ),
-            ft.Text(texto, size=TAMANHO_LEGENDA - 1, color=TEXTO_SECUNDARIO),
+            ft.Text(texto, size=TAMANHO_LEGENDA - 1, color=paleta.texto_secundario),
         ],
         spacing=4,
         tight=True,
@@ -134,7 +133,8 @@ class GraficoOrcamento(ft.Container):
         Args:
             sessoes: Lista de sessoes salvas filtradas pelo periodo ativo.
         """
-        super().__init__(**obter_decoracao_card())
+        paleta = obter_paleta_ativa()
+        super().__init__(**obter_decoracao_card(paleta=paleta))
         self._sessoes: list[SessaoCompra] = list(sessoes)
         self.content = self._construir_conteudo()
 
@@ -144,6 +144,9 @@ class GraficoOrcamento(ft.Container):
         atualizar_tela: bool = True,
     ) -> None:
         """Atualiza as barras do grafico quando o periodo ou historico mudar."""
+        paleta = obter_paleta_ativa()
+        self.bgcolor = paleta.superficie_card
+        self.border = ft.Border.all(1, paleta.borda_sutil)
         self._sessoes = list(sessoes)
         self.content = self._construir_conteudo()
         if atualizar_tela and self._obter_pagina() is not None:
@@ -158,21 +161,27 @@ class GraficoOrcamento(ft.Container):
 
     def _construir_conteudo(self) -> ft.Column:
         """Monta cabecalho, legenda e area de barras ou estado vazio."""
+        paleta = obter_paleta_ativa()
         cabecalho = ft.Column(
             controls=[
                 ft.Text(
-                    "Orcado vs. Realizado",
+                    "Orçado vs. Realizado",
                     size=TAMANHO_SUBTITULO,
                     weight=ft.FontWeight.BOLD,
-                    color=TEXTO_PRIMARIO,
+                    color=paleta.texto_principal,
                 ),
                 ft.Row(
                     controls=[
-                        _item_legenda(ROXO_PRIMARIO, "Orcado", borda=BORDA_SUTIL),
-                        _item_legenda(STATUS_ECONOMIA, "Seguro"),
-                        _item_legenda(STATUS_ALERTA, "Atencao"),
-                        _item_legenda(STATUS_LIMITE, "Excedido"),
-                        _item_legenda(ROXO_NEON, "Sem limite"),
+                        _item_legenda(
+                            paleta.roxo_primario,
+                            "Orçado",
+                            paleta,
+                            borda=paleta.borda_sutil,
+                        ),
+                        _item_legenda(paleta.status_economia, "Seguro", paleta),
+                        _item_legenda(paleta.status_alerta, "Atenção", paleta),
+                        _item_legenda(paleta.status_limite, "Excedido", paleta),
+                        _item_legenda(paleta.roxo_neon, "Sem limite", paleta),
                     ],
                     spacing=ESPACAMENTO_SM,
                     wrap=True,
@@ -186,13 +195,13 @@ class GraficoOrcamento(ft.Container):
         if not barras_calculadas:
             estado_vazio = ft.Container(
                 content=ft.Text(
-                    "Sem compras salvas neste periodo para exibir o comparativo.",
+                    "Sem compras salvas neste período para exibir o comparativo.",
                     size=TAMANHO_CORPO - 1,
-                    color=TEXTO_SECUNDARIO,
+                    color=paleta.texto_secundario,
                     text_align=ft.TextAlign.CENTER,
                 ),
-                bgcolor=SUPERFICIE_ELEVADA,
-                border=ft.Border.all(1, BORDA_SUTIL),
+                bgcolor=paleta.superficie_elevada,
+                border=ft.Border.all(1, paleta.borda_sutil),
                 border_radius=ft.BorderRadius.all(RAIO_CHIP),
                 padding=ft.Padding.all(ESPACAMENTO_MD),
                 alignment=ft.Alignment.CENTER,
@@ -209,6 +218,7 @@ class GraficoOrcamento(ft.Container):
                 total_gasto_centavos=sessao.total_gasto_centavos,
                 limite_centavos=sessao.limite_centavos,
             )
+            cor_realizado = adaptar_cor_status(status.cor_hex, paleta)
             data_ref = sessao.data_fim or sessao.data_inicio
             rotulo_data = formatar_data_curta_br(data_ref)
             realizado_fmt = formatar_brl(sessao.total_gasto_centavos)
@@ -218,23 +228,23 @@ class GraficoOrcamento(ft.Container):
                 else "Sem limite"
             )
             dica_completa = (
-                f"{rotulo_data} | Realizado: {realizado_fmt} | Orcado: {orcado_fmt}"
+                f"{rotulo_data} | Realizado: {realizado_fmt} | Orçado: {orcado_fmt}"
             )
 
             if alt_orcado is not None:
                 barra_orcado = ft.Container(
                     width=13,
                     height=alt_orcado,
-                    bgcolor=ROXO_PRIMARIO,
-                    border=ft.Border.all(1, BORDA_SUTIL),
+                    bgcolor=paleta.roxo_primario,
+                    border=ft.Border.all(1, paleta.borda_sutil),
                     border_radius=ft.BorderRadius.only(top_left=5, top_right=5),
-                    tooltip=f"Orcado: {orcado_fmt}",
+                    tooltip=f"Orçado: {orcado_fmt}",
                 )
             else:
                 barra_orcado = ft.Container(
                     width=13,
                     height=4,
-                    bgcolor=BORDA_SUTIL,
+                    bgcolor=paleta.borda_sutil,
                     border_radius=ft.BorderRadius.only(top_left=3, top_right=3),
                     tooltip="Sem limite definido",
                 )
@@ -242,7 +252,7 @@ class GraficoOrcamento(ft.Container):
             barra_realizado = ft.Container(
                 width=13,
                 height=alt_realizado,
-                bgcolor=status.cor_hex,
+                bgcolor=cor_realizado,
                 border_radius=ft.BorderRadius.only(top_left=5, top_right=5),
                 tooltip=f"Realizado: {realizado_fmt}",
             )
@@ -266,7 +276,7 @@ class GraficoOrcamento(ft.Container):
                             rotulo_data,
                             size=TAMANHO_LEGENDA - 1,
                             weight=ft.FontWeight.W_600,
-                            color=TEXTO_PRIMARIO,
+                            color=paleta.texto_principal,
                             text_align=ft.TextAlign.CENTER,
                         ),
                     ],
@@ -288,13 +298,13 @@ class GraficoOrcamento(ft.Container):
                         vertical_alignment=ft.CrossAxisAlignment.END,
                         spacing=4,
                     ),
-                    ft.Divider(height=1, color=BORDA_SUTIL),
+                    ft.Divider(height=1, color=paleta.borda_sutil),
                 ],
                 spacing=4,
                 tight=True,
             ),
-            bgcolor=SUPERFICIE_ELEVADA,
-            border=ft.Border.all(1, BORDA_SUTIL),
+            bgcolor=paleta.superficie_elevada,
+            border=ft.Border.all(1, paleta.borda_sutil),
             border_radius=ft.BorderRadius.all(RAIO_CHIP),
             padding=ft.Padding.only(
                 left=ESPACAMENTO_SM,

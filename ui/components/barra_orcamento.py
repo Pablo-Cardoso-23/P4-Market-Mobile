@@ -19,23 +19,18 @@ from services.gamificacao import (
 )
 from ui.theme import (
     ALTURA_ALVO_TOQUE_MINIMA,
-    BORDA_SUTIL,
     ESPACAMENTO_MD,
     ESPACAMENTO_SM,
     ESPACAMENTO_XS,
     RAIO_CARD,
     RAIO_CHIP,
-    ROXO_NEON,
-    STATUS_LIMITE,
-    SUPERFICIE_CARD,
-    SUPERFICIE_ELEVADA,
     TAMANHO_CORPO,
     TAMANHO_LEGENDA,
     TAMANHO_SUBTITULO,
-    TEXTO_PRIMARIO,
-    TEXTO_SECUNDARIO,
+    adaptar_cor_status,
     obter_borda_campo_texto,
     obter_decoracao_card,
+    obter_paleta_ativa,
 )
 
 
@@ -97,38 +92,44 @@ class BarraOrcamento(ft.Container):
             status: Classificacao de orcamento gerada por avaliar_orcamento_atual.
             on_alterar_limite: Callback chamado com o novo limite em centavos ou None.
         """
-        super().__init__(**obter_decoracao_card())
+        paleta = obter_paleta_ativa()
+        super().__init__(**obter_decoracao_card(paleta=paleta))
         self._total_gasto_centavos: int = total_gasto_centavos
         self._limite_centavos: int | None = limite_centavos
         self._status: StatusOrcamento = status
         self._on_alterar_limite: Callable[[int | None], None] = on_alterar_limite
 
+        self._titulo_orcamento = ft.Text(
+            "Orçamento da compra",
+            size=TAMANHO_LEGENDA,
+            color=paleta.texto_secundario,
+        )
         self._texto_gasto_vs_limite = ft.Text(
             size=TAMANHO_SUBTITULO,
             weight=ft.FontWeight.W_600,
-            color=TEXTO_PRIMARIO,
+            color=paleta.texto_principal,
         )
         self._texto_percentual = ft.Text(
             size=TAMANHO_LEGENDA,
             weight=ft.FontWeight.BOLD,
-            color=TEXTO_SECUNDARIO,
+            color=paleta.texto_secundario,
         )
         self._barra_progresso = ft.ProgressBar(
             value=0.0,
             bar_height=8,
-            bgcolor=BORDA_SUTIL,
-            color=ROXO_NEON,
+            bgcolor=paleta.borda_sutil,
+            color=paleta.roxo_neon,
             border_radius=ft.BorderRadius.all(8),
         )
         self._icone_aviso = ft.Icon(
             ft.Icons.WARNING_AMBER_ROUNDED,
             size=16,
-            color=status.cor_hex,
+            color=adaptar_cor_status(status.cor_hex, paleta),
             visible=False,
         )
         self._texto_aviso = ft.Text(
             size=TAMANHO_LEGENDA,
-            color=TEXTO_SECUNDARIO,
+            color=paleta.texto_secundario,
             expand=True,
         )
         self._banner_aviso = ft.Container(
@@ -139,12 +140,12 @@ class BarraOrcamento(ft.Container):
             ),
             padding=ft.Padding.symmetric(horizontal=ESPACAMENTO_SM, vertical=6),
             border_radius=ft.BorderRadius.all(RAIO_CHIP),
-            bgcolor=SUPERFICIE_ELEVADA,
+            bgcolor=paleta.superficie_elevada,
         )
 
         self._botao_editar_limite = ft.IconButton(
             icon=ft.Icons.EDIT_OUTLINED,
-            icon_color=ROXO_NEON,
+            icon_color=paleta.roxo_neon,
             tooltip="Definir ou alterar limite",
             width=ALTURA_ALVO_TOQUE_MINIMA,
             height=ALTURA_ALVO_TOQUE_MINIMA,
@@ -155,11 +156,7 @@ class BarraOrcamento(ft.Container):
             controls=[
                 ft.Column(
                     controls=[
-                        ft.Text(
-                            "Orçamento da compra",
-                            size=TAMANHO_LEGENDA,
-                            color=TEXTO_SECUNDARIO,
-                        ),
+                        self._titulo_orcamento,
                         self._texto_gasto_vs_limite,
                     ],
                     spacing=2,
@@ -222,9 +219,19 @@ class BarraOrcamento(ft.Container):
             else:
                 self._texto_percentual.value = "100%+"
 
-        self._texto_percentual.color = status.cor_hex
+        paleta = obter_paleta_ativa()
+        cor_status = adaptar_cor_status(status.cor_hex, paleta)
+
+        self.bgcolor = paleta.superficie_card
+        self._titulo_orcamento.color = paleta.texto_secundario
+        self._texto_gasto_vs_limite.color = paleta.texto_principal
+        self._barra_progresso.bgcolor = paleta.borda_sutil
+        self._banner_aviso.bgcolor = paleta.superficie_elevada
+        self._botao_editar_limite.icon_color = paleta.roxo_neon
+
+        self._texto_percentual.color = cor_status
         self._barra_progresso.value = float(status.progresso_barra)
-        self._barra_progresso.color = status.cor_hex
+        self._barra_progresso.color = cor_status
 
         em_alerta = status.nivel in (
             NivelAlertaOrcamento.ATENCAO,
@@ -232,11 +239,11 @@ class BarraOrcamento(ft.Container):
             NivelAlertaOrcamento.EXCEDIDO,
         )
         self._icone_aviso.visible = em_alerta
-        self._icone_aviso.color = status.cor_hex
+        self._icone_aviso.color = cor_status
         self._texto_aviso.value = status.mensagem_curta
-        self._texto_aviso.color = status.cor_hex if em_alerta else TEXTO_SECUNDARIO
+        self._texto_aviso.color = cor_status if em_alerta else paleta.texto_secundario
         self.border = ft.Border.all(
-            1, status.cor_hex if em_alerta else BORDA_SUTIL
+            1, cor_status if em_alerta else paleta.borda_sutil
         )
 
         if atualizar_tela and self._obter_pagina() is not None:
@@ -247,14 +254,15 @@ class BarraOrcamento(ft.Container):
         pagina = self._obter_pagina()
         if pagina is None:
             return
+        paleta = obter_paleta_ativa()
         campo_limite = ft.TextField(
             label="Limite de gastos",
             hint_text="Ex.: 250,00",
             prefix="R$ ",
             value=_formatar_limite_para_campo(self._limite_centavos),
             keyboard_type=ft.KeyboardType.NUMBER,
-            border=obter_borda_campo_texto(),
-            color=TEXTO_PRIMARIO,
+            border=obter_borda_campo_texto(paleta=paleta),
+            color=paleta.texto_principal,
             autofocus=True,
         )
 
@@ -284,7 +292,7 @@ class BarraOrcamento(ft.Container):
         if self._limite_centavos is not None:
             acoes.append(
                 ft.TextButton(
-                    content=ft.Text("Remover limite", color=STATUS_LIMITE),
+                    content=ft.Text("Remover limite", color=paleta.status_limite),
                     on_click=remover_limite,
                 )
             )
@@ -292,19 +300,22 @@ class BarraOrcamento(ft.Container):
             ft.FilledButton(
                 content="Salvar",
                 on_click=confirmar,
-                style=ft.ButtonStyle(bgcolor=ROXO_NEON, color=TEXTO_PRIMARIO),
+                style=ft.ButtonStyle(
+                    bgcolor=paleta.roxo_neon,
+                    color=paleta.texto_sobre_primaria,
+                ),
             )
         )
 
         dialogo = ft.AlertDialog(
             modal=True,
-            bgcolor=SUPERFICIE_CARD,
+            bgcolor=paleta.superficie_card,
             shape=ft.RoundedRectangleBorder(radius=RAIO_CARD),
             title=ft.Text(
-                "Limite de orcamento",
+                "Limite de orçamento",
                 size=TAMANHO_SUBTITULO + 2,
                 weight=ft.FontWeight.BOLD,
-                color=TEXTO_PRIMARIO,
+                color=paleta.texto_principal,
             ),
             content=ft.Column(
                 controls=[
@@ -312,7 +323,7 @@ class BarraOrcamento(ft.Container):
                         "Defina um teto para acompanhar seu consumo. "
                         "Deixe vazio para comprar sem limite.",
                         size=TAMANHO_CORPO - 1,
-                        color=TEXTO_SECUNDARIO,
+                        color=paleta.texto_secundario,
                     ),
                     campo_limite,
                 ],
